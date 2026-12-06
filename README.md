@@ -2,12 +2,12 @@
 
 > A secure file vault with FastAPI backend, AES-256-GCM encryption, JWT login, TOTP two-factor auth, password-protected share links, file versioning and live sync — a website, nothing to install
 
-**Version: v2.1.0** · MIT License
+**Version: v2.2.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v2.1.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v2.2.0-brightgreen)](README.md)
 
 ---
 
@@ -18,11 +18,11 @@
 - [Technology Stack](#technology-stack)
 - [Architecture](#architecture)
 - [Security Design](#security-design)
+- [Customization](#-customization)
 - [Installation Guide](#installation-guide)
 - [How It Works](#how-it-works)
 - [Usage Guide](#usage-guide)
 - [API Documentation](#api-documentation)
-- [Deployment](#-deployment)
 - [Security](#-security)
 - [Project Structure](#project-structure)
 - [Changelog](#changelog)
@@ -54,7 +54,7 @@ In an era where data breaches are common, FileVault gives you:
 
 - ✅ **Encrypted storage** — files are stored as encrypted blobs, never plain text
 - ✅ **Your password, your files** — only you can decrypt your own files
-- ✅ **Two-factor auth** — TOTP codes + one-time backup codes
+- ✅ **Two-factor auth (optional)** — off by default, TOTP codes + one-time backup codes when you turn it on
 - ✅ **Share safely** — a link + a password, with expiry and revoke
 - ✅ **Version history** — upload a new version, keep the old ones
 - ✅ **Tamper detection** — decryption fails if a file is changed
@@ -70,7 +70,7 @@ In an era where data breaches are common, FileVault gives you:
 - 🔒 **AES-256-GCM Encryption** — industry-standard authenticated encryption
 - 🔑 **PBKDF2 Key Derivation** — 200,000 iterations, random salt per file
 - 👤 **JWT Login** — register, log in, and get a token (24 hours)
-- 🔐 **Two-Factor Auth (TOTP)** — authenticator app + QR code + 8 backup codes
+- 🔐 **Two-Factor Auth (TOTP, optional)** — off by default; authenticator app + QR code + 8 backup codes when enabled
 - 🛡️ **Tamper Detection** — integrity check on every download
 - 🗑️ **Secure Deletion** — files are overwritten with random bytes first
 - 📝 **Audit Logging** — a full trail in the database, viewable in the app
@@ -79,12 +79,14 @@ In an era where data breaches are common, FileVault gives you:
 
 - 🔗 **Password Share Links** — `/s/<token>`, optional expiry, download counter, revoke any time
 - 🕘 **File Versioning** — same-name upload adds a version; download or restore any version
-- 🌐 **Client-Side Encryption (optional)** — encrypt in the browser with WebCrypto before upload, so the server never sees the plain file
+- 🌐 **Client-Side Encryption (default)** — encrypt in the browser with WebCrypto before upload, so the server never sees the plain file
+- 🤖 **"Are you human?" bot check** — built-in arithmetic challenge on registration (no external service, no API key), plus a honeypot field
+- 🧱 **In-app firewall** — IP blocklist, auto-block after abuse, optional allow list
 
 ### User Experience
 
-- 🎨 **Modern Dark UI** — clean, minimal, high contrast
-- 📤 **Drag & Drop Upload** — drop a file, set a file password, done
+- 🎨 **Fully customizable** — dark / light / system theme, accent colour, app name, welcome message, layout density — saved to your account
+- 📤 **Multi-file Drag & Drop Upload** — pick or drop many files at once (any type, no count limit), one "Upload all", per-file done/failed
 - 🔍 **Real-time Search** — filter your files instantly
 - ⚡ **Live Sync** — uploads, deletes and restores appear instantly in every open tab (WebSocket)
 - 📱 **Responsive Design** — works on desktop, tablet and in the browser
@@ -109,7 +111,7 @@ In an era where data breaches are common, FileVault gives you:
 - **HTML / CSS / JavaScript** — web app, served by the backend
 - **WebCrypto API** — optional browser-side encryption (AES-GCM)
 
-> **Note:** v2.1.0 ships a minimal working web frontend. A full React
+> **Note:** v2.2.0 ships a minimal working web frontend. A full React
 > frontend (as in the original plan) is a later step — see
 > [Future Enhancements](#future-enhancements).
 
@@ -218,6 +220,65 @@ share password — never your file password, and never an account.
 ✅ **Tamper Resistance** — wrong password or changed file = failed decrypt
 ✅ **One-time backup codes** — each backup code works once, then is consumed
 
+### Two-Factor Auth — Optional, Off by Default (v2.2.0)
+
+2FA is **never forced**. A new account has it off, and login works
+with just a password. Turn it on in the Security panel only if you
+want it: scan the QR code, enter a code, save the 8 one-time backup
+codes. With 2FA on, login is two steps — password first (the server
+returns a 5-minute challenge token), then your authenticator code
+or a backup code. Turn it off again with your account password **or**
+an authenticator code. `GET /api/auth/2fa/status` tells the app
+whether it is on. Backup codes are wiped when 2FA is turned off.
+
+### Username & Password Rules (v2.2.0)
+
+Enforced server-side, at registration and at password change (the
+register and change-password forms show the rules as a checklist
+that ticks off live as you type):
+
+- **Username:** 3–30 characters, letters / numbers / underscore /
+  dot only, no spaces. Trimmed and lowercased, so `Nahshal` and
+  `nahshal` are the same name — a username can only be taken once.
+  `GET /api/auth/username-available?username=...` checks live
+  while you type. There is no username-change endpoint.
+- **Password:** at least 8 characters, at least one letter, at
+  least one number, at least one special character
+  (`! @ # $ % ^ & * _ - + =`). A failed rule gets its own clear
+  message naming exactly which rule failed.
+
+### "Are You Human?" Bot Check (v2.2.0)
+
+Built in — no external service, no API key, no third party:
+
+- `GET /api/auth/human-challenge` returns a challenge id + a small
+  arithmetic question (e.g. `7 + 5 = ?`). The answer stays on the
+  server and is never in the response.
+- Registration requires a valid challenge + correct answer. A
+  wrong, expired, missing or re-used answer gets `400` with a clear
+  "please prove you're human" message. Challenges are single-use
+  and expire after 5 minutes; answers faster than 2 seconds after
+  the challenge was issued are rejected as too fast for a human.
+- The register form also has a hidden honeypot field — humans never
+  fill it; if it arrives filled, registration fails.
+- Login only asks for the check after 3 failed attempts from the
+  same IP — a normal login is never interrupted.
+- `FILEVAULT_HUMAN_CHECK=off` turns it off. To swap in reCAPTCHA /
+  hCaptcha / Cloudflare Turnstile later, see the documented hook in
+  `backend/app/core/humancheck.py` (`FILEVAULT_CAPTCHA_PROVIDER`,
+  `FILEVAULT_CAPTCHA_SITE_KEY`, `FILEVAULT_CAPTCHA_SECRET_KEY`) —
+  no external CAPTCHA is wired in now, and no keys exist.
+
+### Firewall (v2.2.0)
+
+- **In-app firewall** — an IP blocklist in the backend. An IP is
+  auto-blocked for 1 hour after 20 failed logins or 50 rate-limit
+  hits within 10 minutes; blocked IPs get `403` and the attempt is
+  written to the audit log. `FILEVAULT_BLOCKED_IPS` is a manual
+  deny list; `FILEVAULT_ALLOWED_IPS`, when set, means only those
+  IPs can reach the API at all. All of it is in-memory per process
+  — for multi-worker setups, use a proxy-level firewall.
+
 ### Hardening (v2.1.0)
 
 - **Security headers** on every response — HSTS, `nosniff`,
@@ -226,28 +287,39 @@ share password — never your file password, and never an account.
 - **Rate limiting** — login / register / 2FA: 10 attempts per IP per
   minute; share downloads: 20 per IP per minute. Over the limit the
   server answers `429 Too Many Requests` with a `Retry-After`
-  header. (In-memory, per process — for real traffic, put Caddy or
-  a CDN in front.)
+  header. (In-memory, per process — for real traffic, put a reverse
+  proxy with rate limiting in front.)
 - **Production needs a real secret** — with `FILEVAULT_ENV=production`
   the server refuses to start unless `FILEVAULT_JWT_SECRET` is set
   and at least 32 characters. The dev default is refused.
 - **CORS is locked down** — only the exact origins in
   `FILEVAULT_ALLOWED_ORIGINS` (no wildcard anywhere).
 - **Upload limits** — max file size is configurable
-  (`FILEVAULT_MAX_UPLOAD_MB`, default 100 MB); oversized uploads get
+  (`FILEVAULT_MAX_UPLOAD_MB`, default 1024 MB = 1 GB); oversized uploads get
   `413`, empty uploads get `400`.
 
-### Honest Limits (v2.1.0)
+### Uploads — Any Type, Unlimited Count (v2.2.0)
+
+- **Every file type can be uploaded** — documents, images, video,
+  audio, archives, code, anything. There is no extension or MIME
+  whitelist anywhere in the code.
+- **No limit on how many files you can upload** — no per-user file
+  count cap or quota exists.
+- **Per-file size limit stays: 1 GB per file** (default
+  `FILEVAULT_MAX_UPLOAD_MB=1024`, changeable in `.env`). It protects
+  the server's disk, and it is per file, not a total cap.
+- Safety checks that are not type-based: empty files are rejected,
+  filenames are sanitised (no path traversal), and blobs are stored
+  by internal id, never by the raw user filename.
+
+### Honest Limits (v2.2.0)
 
 - Client-side (browser) encryption is now the default, but the file
   password still has to be typed in the browser either way.
 - Live sync is **in-process** (single uvicorn worker). With multiple
   workers a message broker would be needed.
-- The rate limiter is in-memory per process — it stops casual
-  guessing, not a distributed flood.
-- No live deployment exists yet — the deployment configs in
-  [Deployment](#-deployment) are ready to use, but nobody has
-  deployed them. See [DEPLOYMENT.md](DEPLOYMENT.md).
+- The rate limiter and the in-app firewall are in-memory per
+  process — they stop casual guessing, not a distributed flood.
 
 ### Threat Model
 
@@ -307,8 +379,8 @@ Backend runs at: `http://127.0.0.1:8000`
 ### Step 2b: Environment Variables (Optional)
 
 Copy `.env.example` to `.env` and edit it — secret, allowed origins,
-upload limit, rate limits, database URL. See
-[DEPLOYMENT.md](DEPLOYMENT.md) for the full table.
+upload limit, rate limits, database URL. `.env.example` documents
+every setting.
 
 ### Step 3: Open the App
 
@@ -325,7 +397,7 @@ python3 tests/run_tests.py
 
 This starts a test server, migrates sample v1.1.0 data, registers
 users, and tests auth, 2FA, versioning, sharing, client-side
-encryption, live sync and the v2.1.0 hardening checks. All checks must pass (65 in v2.1.0).
+encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.2.0 count).
 
 ### Upgrading from v1.1.0
 
@@ -348,19 +420,27 @@ skipped. The old JSON files are left untouched.
 ### 1. Register & Log In
 
 ```
-Register → username + password (hashed with PBKDF2)
+Register → username (3–30 chars, unique) + strong password
+           (8+ chars, letter + number + special char) + the
+           "Are you human?" question
 Log in   → get a JWT token (valid 24 hours)
-2FA on?  → enter your authenticator code (or a backup code)
+2FA on?  → password first (5-minute challenge token), then your
+           authenticator code (or a backup code)
 ```
 
 ### 2. File Upload
 
 ```
-Choose file → enter a file password → Encrypt in your browser
-(WebCrypto, AES-256-GCM — on by default) → Send the encrypted blob
-→ Save blob + metadata → Return file ID
-Same name as an existing file? → it becomes a new version
+Pick / drop MANY files at once (any type, no count limit) →
+they queue up (name, size, type, remove button) → enter a file
+password → Encrypt in your browser (WebCrypto, AES-256-GCM — on
+by default) → "Upload all" sends them in one request
+(POST /api/files/upload-many) → each file reports done/failed
+on its own; one bad file never stops the others.
+Same name as an existing file? → it becomes a new version.
 Unticked the box? → the server encrypts the file instead.
+Single-file upload (POST /api/files/upload) still works as before.
+Per-file limit: 1 GB (FILEVAULT_MAX_UPLOAD_MB, default 1024).
 ```
 
 ### 3. File Download
@@ -394,14 +474,57 @@ Delete → Overwrite every version blob with random bytes
 ### Adding Files
 
 1. Register / log in (and turn on 2FA if you want it)
-2. Drag & drop a file, or browse for one
-3. Enter a **file password** (required, at least 8 characters)
-4. Tick **"Encrypt in my browser first"** if you want client-side encryption
-5. Add a label, category and notes (optional)
-6. Click **Encrypt & Upload**
+2. Drag & drop files, or browse for many at once — any type, no
+   limit on the number of files
+3. Queued files show name, size and type; remove any you don't want
+4. Enter a **file password** (required, at least 8 characters) —
+   it applies to the whole batch
+5. Tick **"Encrypt in my browser first"** if you want client-side encryption
+6. Add a label, category and notes (optional)
+7. Click **Encrypt & Upload all** — each file reports done/failed
+   on its own
 
 Uploading a file with the same name adds a **new version** — the old
-ones are kept.
+ones are kept. Each file may be up to 1 GB.
+
+### Two-Factor Auth
+
+Two-factor auth is **optional and off by default** — your account
+works fine without it. To turn it on:
+
+1. In the app, click **Turn on 2FA**
+2. Scan the QR code in your authenticator app (or type the secret in)
+3. Enter the 6-digit code to turn 2FA on
+4. **Save the 8 backup codes** — each works once, if you lose your phone
+
+To turn it off again, click **Turn off 2FA** and give your account
+password **or** an authenticator code. Turning it off wipes the
+backup codes.
+
+### Change Password
+
+In the Security panel: enter your current password and a new one.
+The new password must follow the same rules as registration (8+
+characters, a letter, a number, a special character) — the checklist
+ticks off live as you type.
+
+## 🎨 Customization
+
+Make FileVault yours — the **Customize** panel in the app has:
+
+- **Theme** — Dark, Light, or System (follows your device)
+- **Accent colour** — 6 presets plus a custom colour picker
+- **App name** — rename the vault (shown in the header + tab)
+- **Welcome message** — your own tagline under the title
+- **Layout density** — Comfortable or Compact
+- **Reset to defaults** — back to the black/minimal FileVault look
+
+Everything changes the site **live** (the whole site runs on CSS
+variables) and is **saved to your account**
+(`GET` / `PUT /api/settings/appearance`, login required) — so your
+look follows you to any device. A copy is also kept in the browser,
+so your look applies before you log in. The default look is the
+current black/minimal one, so nothing changes if you touch nothing.
 
 ### Viewing Files
 
@@ -412,13 +535,6 @@ ones are kept.
 - **Delete** — securely removes the file, all versions and its shares
 
 ⚠️ **Important:** Forgotten file passwords cannot be recovered.
-
-### Two-Factor Auth
-
-1. In the app, click **Set up 2FA**
-2. Scan the QR code in your authenticator app (or type the secret in)
-3. Enter the 6-digit code to turn 2FA on
-4. **Save the 8 backup codes** — each works once, if you lose your phone
 
 ### Recent Activity
 
@@ -438,27 +554,59 @@ http://127.0.0.1:8000
 ### Auth Endpoints
 
 ```http
+GET /api/auth/human-challenge
+→ {"challenge_id": "...", "question": "7 + 5 = ?"}  (answer NOT included)
+
+GET /api/auth/username-available?username=alice
+→ {"username": "alice", "available": true, "reason": null}
+
 POST /api/auth/register
 Content-Type: application/json
-{"username": "alice", "password": "AlicePass123!"}
+{"username": "alice", "password": "AlicePass123!",
+ "challenge_id": "...", "human_answer": "12"}
+→ 201 {"username": "alice", "totp_enabled": false}
+→ 400 if the username is taken, the password is weak, or the
+  human check fails (each with its own clear message)
 
 POST /api/auth/login
 Content-Type: application/json
 {"username": "alice", "password": "AlicePass123!"}
 → {"access_token": "<JWT>", "token_type": "bearer"}
-→ or {"requires_2fa": true, "username": "alice"} when 2FA is on
+→ or {"requires_2fa": true, "username": "alice",
+      "challenge_token": "<5-minute token>"} when 2FA is on
+→ after 3 failed logins from one IP, a human challenge is required
 
 POST /api/auth/login/2fa
 Content-Type: application/json
-{"username": "alice", "code": "123456"}
-→ or {"username": "alice", "backup_code": "abcd1234"}
+{"challenge_token": "<from login>", "code": "123456"}
+→ or {"challenge_token": "...", "backup_code": "abcd1234"}
+→ (username still accepted instead of the token, for old clients)
 
 GET /api/auth/me
 Authorization: Bearer <JWT>
 
+POST /api/auth/change-password
+Authorization: Bearer <JWT>
+{"current_password": "AlicePass123!", "new_password": "NewPass456!"}
+
+GET /api/auth/2fa/status      → {"totp_enabled": false}  (2FA is optional)
 POST /api/auth/2fa/setup      → {secret, provisioning_uri, qr_png_base64}
 POST /api/auth/2fa/enable     {"code": "123456"} → {backup_codes: [...]}
-POST /api/auth/2fa/disable    {"password": "AlicePass123!"}
+POST /api/auth/2fa/disable    {"password": "AlicePass123!"} or {"code": "123456"}
+```
+
+### Appearance Endpoints (all need `Authorization: Bearer <JWT>`)
+
+```http
+GET /api/settings/appearance
+→ {"theme": "dark", "accent": "#5b8cff", "app_name": "FileVault",
+   "welcome_message": "...", "density": "comfortable"}
+
+PUT /api/settings/appearance
+Content-Type: application/json
+{"theme": "light", "accent": "#22c55e", "app_name": "My Vault",
+ "welcome_message": "My files, my rules.", "density": "compact"}
+→ the saved look (invalid values get 400)
 ```
 
 ### File Endpoints (all need `Authorization: Bearer <JWT>`)
@@ -470,6 +618,16 @@ file: <file> (required)
 password: string (required, 8+ chars)
 label, category, notes: string (optional)
 client_encrypted: "true" | "false" (optional, default false)
+
+POST /api/files/upload-many
+Content-Type: multipart/form-data
+files: <file> (repeatable — several files in one request)
+password, label, category, notes, client_encrypted: as above
+→ {"uploaded": 2, "failed": 1, "results": [
+    {"filename": "a.txt", "file_id": "...", "status": "ok"},
+    {"filename": "empty.txt", "status": "error",
+     "detail": "Uploaded file is empty."}]}
+Any file type, unlimited count, 1 GB per file.
 
 GET /api/files
 GET /api/files/{file_id}
@@ -519,28 +677,6 @@ WebSocket /ws?token=<JWT>
 ---
 
 
-## 🚀 Deployment
-
-FileVault is ready to host — free, secure, and open source. **Nothing
-is deployed yet.** Pick a path in [DEPLOYMENT.md](DEPLOYMENT.md):
-
-| Path | Card? | Always on? | Best for |
-|---|---|---|---|
-| **Render Free** (recommended) | ❌ No | ❌ Sleeps after 15 min idle | A demo link in 10 minutes |
-| **Oracle Always Free VM** | ✅ Yes (sign-up) | ✅ Yes | A real, always-on personal vault |
-| **Docker + Caddy** (own server) | — | ✅ Yes | Full control |
-| **Fly.io** | ✅ Yes ($5/mo credit) | ⚠️ Sleeps unless paid | Small always-on app |
-
-- **Render Free + Neon Postgres** is the recommended free path:
-  Render needs no card, Neon (free Postgres) keeps the database
-  alive when Render's disk does not.
-- **Docker:** `docker compose up -d --build` (Caddy gives free
-  automatic HTTPS). See `Dockerfile`, `docker-compose.yml`,
-  `Caddyfile`, `render.yaml`, `fly.toml`.
-- **Database:** SQLite by default; set `FILEVAULT_DATABASE_URL` to
-  a `postgres://` URL for Postgres (needs `psycopg`).
-
----
 
 ## 🛡️ Security
 
@@ -548,9 +684,16 @@ is deployed yet.** Pick a path in [DEPLOYMENT.md](DEPLOYMENT.md):
   and share downloads, **CORS locked to exact origins**, and a
   **real JWT secret required in production** — see
   [Hardening (v2.1.0)](#hardening-v210) above.
+- **Optional 2FA** (off by default), **username & password rules**,
+  a built-in **"Are you human?" bot check**, and an **in-app
+  firewall** (IP blocklist + auto-block + optional allow list) —
+  see [Two-Factor Auth — Optional, Off by Default (v2.2.0)](#two-factor-auth--optional-off-by-default-v220),
+  [Username & Password Rules (v2.2.0)](#username--password-rules-v220),
+  ["Are You Human?" Bot Check (v2.2.0)](#are-you-human-bot-check-v220)
+  and [Firewall (v2.2.0)](#firewall-v220) above.
 - Full threat model, what is and is not protected, and how to report
   a vulnerability: see [SECURITY.md](SECURITY.md).
-- **Before you deploy:** `FILEVAULT_ENV=production`, a long random
+- **Before going live:** `FILEVAULT_ENV=production`, a long random
   `FILEVAULT_JWT_SECRET`, your exact domain in
   `FILEVAULT_ALLOWED_ORIGINS`, HTTPS on, and backups of the data
   volume.
@@ -563,43 +706,42 @@ is deployed yet.** Pick a path in [DEPLOYMENT.md](DEPLOYMENT.md):
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v2.1.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v2.2.0) + WebSocket /ws
 │   │   ├── core/
 │   │   │   ├── config.py        # Settings, JWT, CORS, limits
 │   │   │   │                      (validates production config)
 │   │   │   ├── headers.py       # Security headers middleware
 │   │   │   ├── ratelimit.py     # In-memory rate limiting
+│   │   │   ├── humancheck.py    # "Are you human?" bot check
+│   │   │   ├── firewall.py      # In-app IP firewall
 │   │   │   ├── crypto.py        # AES-256-GCM + secure delete
 │   │   │   ├── database.py      # SQLite (default) or Postgres
 │   │   │   │                      (via FILEVAULT_DATABASE_URL)
 │   │   │   │                      Models: users, files, versions,
-│   │   │   │                      shares, audit log
+│   │   │   │                      shares, audit log, appearance
 │   │   │   ├── security.py      # User accounts, JWT, TOTP 2FA
 │   │   │   ├── storage.py       # DB-backed metadata, versions,
 │   │   │   │                      shares, audit log
 │   │   │   └── sync.py          # WebSocket connection manager
 │   │   └── routes/
-│   │       ├── auth.py          # Register / login / 2FA
-│   │       ├── files.py         # Upload / list / download / delete
-│   │       │                      + versions + share management
+│   │       ├── auth.py          # Register / login / 2FA / human check
+│   │       ├── files.py         # Upload (+ upload-many) / list /
+│   │       │                      download / delete + versions + shares
+│   │       ├── settings.py      # Appearance settings (customization)
 │   │       └── shares.py        # Public share links (/s/<token>)
 │   ├── scripts/
 │   │   └── migrate_json_to_db.py # v1.1.0 JSON → SQLite migration
 │   ├── storage/                 # Created at runtime (git-ignored)
 │   └── requirements.txt
 ├── frontend/
-│   ├── index.html               # Web app (2FA, versions, shares, live)
-│   ├── app.js                   # Login, upload, WebCrypto, WebSocket
-│   └── styles/app.css           # Dark theme
+│   ├── index.html               # Web app (2FA, versions, shares, live,
+│   │                              customize panel, multi-file queue)
+│   ├── app.js                   # Login, upload, WebCrypto, WebSocket,
+│   │                              appearance, human check
+│   └── styles/app.css           # CSS variables drive the whole theme
 ├── tests/
-│   └── run_tests.py             # End-to-end API tests (65 checks)
-├── Dockerfile                 # Python 3.12-slim, non-root, healthcheck
-├── docker-compose.yml         # Backend + Caddy (automatic HTTPS)
-├── Caddyfile                  # Reverse proxy config
-├── render.yaml                # Render Free deployment
-├── fly.toml                   # Fly.io deployment
+│   └── run_tests.py             # End-to-end API tests (see Changelog)
 ├── .env.example               # All settings, with comments
-├── DEPLOYMENT.md              # Free hosting guide
 ├── SECURITY.md                # Threat model + reporting
 ├── LICENSE
 ├── .gitignore
@@ -610,7 +752,53 @@ filevault-secure-vault/
 
 ## 📝 Changelog
 
-### v2.1.0 (backend hardening + free hosting ready)
+### v2.2.0 (optional 2FA + customizable website + account rules + bot check + unlimited uploads + firewall)
+
+- **2FA is now explicitly optional and off by default** — login
+  with 2FA off is just password → JWT. With 2FA on, password →
+  5-minute challenge token → TOTP/backup code → JWT. New
+  `GET /api/auth/2fa/status`; disable with password **or** a TOTP
+  code; backup codes are wiped on disable.
+- **Fully customizable website** — theme (dark / light / system),
+  accent colour (6 presets + custom picker), app name, welcome
+  message, layout density (comfortable / compact), reset to
+  defaults. Saved per user (`GET` / `PUT /api/settings/appearance`)
+  and in the browser; the whole site runs on CSS variables. The
+  default look is the same black/minimal FileVault look.
+- **Username rules** — 3–30 chars, letters/numbers/underscore/dot
+  only, no spaces; trimmed + lowercased, so `Nahshal` == `nahshal`;
+  unique (case-insensitive). `GET /api/auth/username-available`
+  checks live while typing. No username-change endpoint exists.
+- **Password rules** — 8+ chars, a letter, a number, a special
+  character; each failed rule gets its own message. Enforced at
+  registration and at password change. Both forms show a live
+  checklist that ticks off as you type.
+- **"Are you human?" bot check, built in** — no external service
+  or API key. `GET /api/auth/human-challenge` (answer never in the
+  response); required on registration and on login after 3 failed
+  attempts from the same IP; single-use, 5-minute expiry, 2-second
+  minimum time, hidden honeypot field. `FILEVAULT_HUMAN_CHECK=off`
+  skips it. A reCAPTCHA / hCaptcha / Turnstile swap-in is
+  documented in `core/humancheck.py` — not wired in, no keys exist.
+- **Uploads: any file type, unlimited count** — no extension/MIME
+  whitelist and no per-user file-count cap anywhere in the code
+  (audited). **Per-file size limit is now 1 GB by default**
+  (`FILEVAULT_MAX_UPLOAD_MB`, default 1024, configurable).
+- **Multi-file upload** — pick or drop many files at once (mixed
+  types in one drop), queue with name/size/type + remove buttons,
+  one "Upload all" (`POST /api/files/upload-many`), per-file
+  done/failed — one bad file never stops the others. The single-file
+  endpoint still works as before.
+- **In-app firewall** — IP blocklist; auto-block for 1 hour after
+  20 failed logins or 50 rate-limit hits in 10 minutes; blocked IPs
+  get `403` and the attempt is logged to the audit log;
+  `FILEVAULT_BLOCKED_IPS` deny list and `FILEVAULT_ALLOWED_IPS`
+  allow list (in-memory per process — multi-worker needs a
+  proxy-level firewall).
+- **Tests:** `tests/run_tests.py` now has **113 checks, all passing**
+  (was 65 in v2.1.0).
+
+### v2.1.0 (backend hardening)
 
 - **Security headers** on every response — HSTS, nosniff, frame
   deny, referrer, Content-Security-Policy, Permissions-Policy.
@@ -622,18 +810,14 @@ filevault-secure-vault/
 - **CORS locked down** — only `FILEVAULT_ALLOWED_ORIGINS`, no
   wildcard anywhere.
 - **Upload limits** — configurable max size (`FILEVAULT_MAX_UPLOAD_MB`,
-  default 100 MB); oversized uploads get `413`, empty uploads `400`.
+  default 1024 MB = 1 GB per file); oversized uploads get `413`, empty uploads `400`.
 - **Client-side encryption is now the DEFAULT** — the upload box is
   ticked by default, so the server never sees plain files unless
   the user unticks it. Server-side encryption stays as fallback.
 - **Optional Postgres** — set `FILEVAULT_DATABASE_URL` to a
   `postgres://` URL (needs `psycopg`); SQLite stays the default.
-- **Free hosting, ready to deploy** — `Dockerfile` (non-root,
-  healthcheck), `docker-compose.yml` + `Caddyfile` (automatic
-  HTTPS), `render.yaml` (Render Free, no card), `fly.toml`
-  (Fly.io, card needed for the $5 credit), `DEPLOYMENT.md` guide
-  and `SECURITY.md`. **Nothing is deployed yet** — these are
-  ready-to-use configs.
+- **SECURITY.md** — threat model, what is and is not protected,
+  and how to report a vulnerability.
 - **Tests:** `tests/run_tests.py` now has **65 checks, all passing**
   (was 55 in v2.0.1).
 

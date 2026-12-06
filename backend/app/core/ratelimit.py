@@ -23,6 +23,7 @@ from collections import deque
 from fastapi import HTTPException, Request, status
 
 from .config import RATE_LIMIT_AUTH_PER_MINUTE, RATE_LIMIT_SHARE_PER_MINUTE
+from .firewall import record_rate_limit_hit
 
 WINDOW_SECONDS = 60
 
@@ -63,6 +64,9 @@ def _client_key(request: Request, extra: str = "") -> str:
 def _enforce(limiter: RateLimiter, key: str) -> None:
     allowed, retry_after = limiter.check(key)
     if not allowed:
+        # A rate-limit hit is abuse signal for the firewall: enough
+        # of them in a short window auto-blocks the IP for an hour.
+        record_rate_limit_hit(key.split(":")[0])
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many requests. Slow down and try again.",

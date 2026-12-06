@@ -13,6 +13,7 @@
 - [Option 1: Render Free (Recommended)](#option-1-render-free-recommended)
 - [Option 2: Oracle Always Free VM](#option-2-oracle-always-free-vm)
 - [Option 3: Self-Hosted with Docker + Caddy](#option-3-self-hosted-with-docker--caddy)
+  - [Firewall (UFW) — self-hosted servers](#firewall-ufw--self-hosted-servers)
 - [Option 4: Fly.io](#option-4-flyio)
 - [Database: SQLite or Postgres?](#database-sqlite-or-postgres)
 - [Environment Variables](#environment-variables)
@@ -129,6 +130,29 @@ docker compose up -d --build
   ```
 - Logs: `docker compose logs -f backend`
 
+### Firewall (UFW) — self-hosted servers
+
+Only SSH, HTTP and HTTPS should ever be reachable. The backend
+port (8000) is **never** exposed directly — Caddy is the only thing
+listening on 80/443 and it proxies to the backend inside Docker.
+
+```bash
+sudo ufw allow 22/tcp    # SSH — keep this, or you lock yourself out
+sudo ufw allow 80/tcp    # HTTP (Caddy redirects to HTTPS)
+sudo ufw allow 443/tcp   # HTTPS
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw enable
+sudo ufw status verbose  # should show only 22, 80, 443 allowed
+```
+
+On top of UFW, FileVault has its own in-app firewall (v2.2.0):
+an IP blocklist that auto-blocks abusive IPs for 1 hour (20 failed
+logins or 50 rate-limit hits in 10 minutes), plus optional
+`FILEVAULT_BLOCKED_IPS` / `FILEVAULT_ALLOWED_IPS` lists in `.env`.
+The in-app firewall is in-memory per process — for multi-worker
+setups, UFW + a proxy-level firewall are the real protection.
+
 ---
 
 ## Option 4: Fly.io
@@ -172,9 +196,16 @@ environment variable — no code change.
 | `FILEVAULT_STORAGE` | No | `backend/storage` | Where the DB + encrypted blobs live |
 | `FILEVAULT_DATABASE_URL` | No | SQLite | Set to a `postgres://` URL for Postgres |
 | `FILEVAULT_ALLOWED_ORIGINS` | No | localhost:8000 | Exact frontend origin(s), comma-separated |
-| `FILEVAULT_MAX_UPLOAD_MB` | No | `100` | Max upload size in MB |
+| `FILEVAULT_MAX_UPLOAD_MB` | No | `1024` | Max upload size in MB (1 GB per file) |
 | `FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE` | No | `10` | Login/register/2FA attempts per IP/min |
 | `FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE` | No | `20` | Share downloads per IP/min |
+| `FILEVAULT_HUMAN_CHECK` | No | `on` | "Are you human?" check on register (off skips it) |
+| `FILEVAULT_BLOCKED_IPS` | No | — | IPs that always get 403 (comma-separated) |
+| `FILEVAULT_ALLOWED_IPS` | No | — | When set, ONLY these IPs can reach the API |
+| `FILEVAULT_FIREWALL_BLOCK_SECONDS` | No | `3600` | Auto-block duration (1 hour) |
+| `FILEVAULT_FIREWALL_WINDOW_SECONDS` | No | `600` | Abuse window (10 minutes) |
+| `FILEVAULT_FIREWALL_FAILED_LOGIN_LIMIT` | No | `20` | Failed logins in the window → auto-block |
+| `FILEVAULT_FIREWALL_RATE_LIMIT_HITS` | No | `50` | Rate-limit hits in the window → auto-block |
 | `DOMAIN` | Docker only | — | Your domain, for Caddy HTTPS |
 
 Generate a secret with:

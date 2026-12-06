@@ -1,4 +1,4 @@
-"""FileVault v2.1.0 end-to-end tests — runs the real API over HTTP.
+"""FileVault v2.2.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -23,6 +23,12 @@ checks, in order:
      share downloads, upload size/empty checks, client-side
      encryption on by default in the frontend, production JWT
      secret validation, Postgres engine path
+  10. v2.2.0 — optional 2FA (challenge token, status endpoint,
+      disable with a code), username & password rules, "Are you
+      human?" bot check (register + login after failures),
+      appearance customization, any file type / unlimited count /
+      1 GB per file, multi-file upload (upload-many), in-app
+      firewall (auto-block + manual block, separate servers)
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -118,6 +124,42 @@ def multipart_upload(token, content, filename, password,
             return e.code, raw
 
 
+def multipart_upload_many(token, files, password, extra_fields=None):
+    """POST /api/files/upload-many with several files at once.
+
+    files: list of (filename, bytes, content_type).
+    """
+    import uuid
+    boundary = "----fvtest" + uuid.uuid4().hex
+    parts = []
+    fields = [("password", password)]
+    fields += list((extra_fields or {}).items())
+    for name, value in fields:
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; "
+                     f'name="{name}"\r\n\r\n{value}\r\n'.encode())
+    for filename, content, ctype in files:
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; "
+                     f'name="files"; filename="{filename}"\r\n'
+                     f"Content-Type: {ctype}\r\n\r\n".encode())
+        parts.append(content)
+        parts.append(b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    body = b"".join(parts)
+    r = urllib.request.Request(
+        BASE + "/api/files/upload-many", data=body, method="POST",
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}",
+                 "Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(r, timeout=10) as resp:
+            return resp.status, json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return e.code, raw
+
+
 def download(token, file_id, password, version=None):
     path = (f"/api/files/{file_id}/versions/{version}/download"
             if version else f"/api/files/{file_id}/download")
@@ -136,6 +178,91 @@ def login(username, password):
     s, body = req("POST", "/api/auth/login",
                   {"username": username, "password": password})
     return s, body
+
+
+def solve_challenge(base=BASE):
+    """Fetch a human challenge and solve the arithmetic question.
+
+    Returns (challenge_id, answer). The answer is computed from the
+    question text — the server never sends it.
+    """
+    import re as _re
+    global BASE
+    old = BASE
+    BASE = base
+    try:
+        s, body = req("GET", "/api/auth/human-challenge")
+    finally:
+        BASE = old
+    assert s == 200, f"challenge fetch failed: {body}"
+    m = _re.match(r"(\d+) ([\+\-\*]) (\d+) = \?", body["question"])
+    a, op, b = int(m.group(1)), m.group(2), int(m.group(3))
+    answer = {"+": a + b, "-": a - b, "*": a * b}[op]
+    return body["challenge_id"], str(answer)
+
+
+def register_user(username, password, base=BASE, **extra):
+    """Register with a fresh, solved human challenge.
+
+    Waits 2.1 s after the challenge was issued — answers faster
+    than 2 s are rejected as too fast for a human.
+    """
+    cid, answer = solve_challenge(base)
+    time.sleep(2.1)
+    body = {"username": username, "password": password,
+            "challenge_id": cid, "human_answer": answer}
+    body.update(extra)
+    global BASE
+    old = BASE
+    BASE = base
+    try:
+        return req("POST", "/api/auth/register", body)
+    finally:
+        BASE = old
+
+
+def start_server(port, extra_env):
+    """Start a throwaway server on `port` with extra env vars."""
+    tmp2 = tempfile.mkdtemp(prefix="fv-test-")
+    env2 = dict(os.environ)
+    env2["FILEVAULT_STORAGE"] = os.path.join(tmp2, "storage")
+    env2["FILEVAULT_JWT_SECRET"] = "test-secret-for-v2-only"
+    env2["FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE"] = "30"
+    env2["FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE"] = "20"
+    env2["FILEVAULT_MAX_UPLOAD_MB"] = "1"
+    env2.update(extra_env)
+    backend = os.path.join(os.path.dirname(__file__), "..", "backend")
+    venv_py = "/tmp/fv22-venv/bin/python"
+    py = venv_py if os.path.exists(venv_py) else sys.executable
+    proc = subprocess.Popen(
+        [py, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
+         "--port", str(port)], cwd=backend, env=env2,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(30):
+        try:
+            r = urllib.request.Request(f"http://127.0.0.1:{port}/api/health")
+            with urllib.request.urlopen(r, timeout=5) as resp:
+                if resp.status == 200:
+                    break
+        except urllib.error.HTTPError as e:
+            # 403 means the server is up but this IP is blocked
+            # (the manually-blocked-IP test) — that is "up" too.
+            if e.code == 403:
+                break
+        except Exception:
+            time.sleep(0.5)
+    return proc
+
+
+def req_on(port, method, path, body=None, token=None, headers=None):
+    """req() against a server on another port."""
+    global BASE
+    old = BASE
+    BASE = f"http://127.0.0.1:{port}"
+    try:
+        return req(method, path, body=body, token=token, headers=headers)
+    finally:
+        BASE = old
 
 
 def test_migration():
@@ -207,11 +334,17 @@ def main():
     env["FILEVAULT_STORAGE"] = os.path.join(tmp, "storage")
     env["FILEVAULT_JWT_SECRET"] = "test-secret-for-v2-only"
     # Hardening (v2.1.0): small limits so the tests can hit them fast.
-    env["FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE"] = "30"
+    env["FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE"] = "120"
     env["FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE"] = "20"
     env["FILEVAULT_MAX_UPLOAD_MB"] = "1"
+    env["FILEVAULT_HUMAN_CHECK"] = "on"
+    # Main server: firewall limits raised so the rate-limit test
+    # (30 failed logins) does not auto-block the test IP. The
+    # firewall itself is tested on separate servers, below.
+    env["FILEVAULT_FIREWALL_FAILED_LOGIN_LIMIT"] = "1000"
+    env["FILEVAULT_FIREWALL_RATE_LIMIT_HITS"] = "1000"
     backend = os.path.join(os.path.dirname(__file__), "..", "backend")
-    venv_py = "/tmp/fv2-venv/bin/python"
+    venv_py = "/tmp/fv22-venv/bin/python"
     py = venv_py if os.path.exists(venv_py) else sys.executable
     proc = subprocess.Popen(
         [py, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
@@ -226,17 +359,15 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v2.1.0", s == 200 and body.get("version") == "2.1.0",
+        check("health v2.2.0", s == 200 and body.get("version") == "2.2.0",
               str(body))
 
         s, _ = req("GET", "/api/files")
         check("unauthenticated list rejected", s == 401, f"status={s}")
 
-        s, reg = req("POST", "/api/auth/register",
-                     {"username": "alice", "password": "AlicePass123!"})
+        s, reg = register_user("alice", "AlicePass123!")
         check("register alice", s == 201, str(reg))
-        s, _ = req("POST", "/api/auth/register",
-                   {"username": "alice", "password": "AlicePass123!"})
+        s, _ = register_user("alice", "AlicePass123!")
         check("duplicate register rejected", s == 400, f"status={s}")
         s, bad = req("POST", "/api/auth/login",
                      {"username": "alice", "password": "wrongpass"})
@@ -266,8 +397,7 @@ def main():
         s, _, _ = download(token, fid, "WrongPass123!")
         check("wrong file password rejected", s == 400, f"status={s}")
 
-        s, _ = req("POST", "/api/auth/register",
-                   {"username": "bob", "password": "BobPass123!"})
+        s, _ = register_user("bob", "BobPass123!")
         s, login2_body = login("bob", "BobPass123!")
         bob = login2_body.get("access_token", "")
         s, _ = req("GET", f"/api/files/{fid}", token=bob)
@@ -414,20 +544,35 @@ def main():
         s, me = req("GET", "/api/auth/me", token=token)
         check("GET /me shows 2FA on",
               s == 200 and me.get("totp_enabled") is True, str(me))
+        s, st = req("GET", "/api/auth/2fa/status", token=token)
+        check("GET /2fa/status shows 2FA on",
+              s == 200 and st.get("totp_enabled") is True, str(st))
         s, step1 = login("alice", "AlicePass123!")
         check("login with 2FA on asks for a second factor",
               s == 200 and step1.get("requires_2fa") is True
               and "access_token" not in step1, str(step1))
+        check("login with 2FA on returns a challenge token",
+              bool(step1.get("challenge_token")), str(step1)[:80])
+        challenge = step1.get("challenge_token", "")
+        s, _ = req("POST", "/api/auth/login/2fa",
+                   {"challenge_token": "bad-token", "code": "123456"})
+        check("2FA login with a bad challenge token rejected", s == 401,
+              f"status={s}")
         s, _ = req("POST", "/api/auth/login/2fa",
                    {"username": "alice", "code": "000000"})
         check("2FA login with a wrong code rejected", s == 401,
               f"status={s}")
         s, step2 = req("POST", "/api/auth/login/2fa",
-                       {"username": "alice",
+                       {"challenge_token": challenge,
                         "code": pyotp.TOTP(secret).now()})
         token2 = step2.get("access_token", "") if isinstance(step2, dict) else ""
-        check("2FA login with the right code returns a JWT",
+        check("2FA login with challenge token + code returns a JWT",
               s == 200 and token2.startswith("eyJ"), f"status={s}")
+        s, _ = req("POST", "/api/auth/login/2fa",
+                   {"challenge_token": challenge,
+                    "code": pyotp.TOTP(secret).now()})
+        check("a used challenge token cannot be replayed", s == 401,
+              f"status={s}")
         # Backup code: works once, then is consumed.
         s, step3 = req("POST", "/api/auth/login/2fa",
                        {"username": "alice",
@@ -445,9 +590,197 @@ def main():
                    {"password": "AlicePass123!"}, token=token2)
         check("2FA disabled with the account password", s == 200,
               f"status={s}")
+        s, st = req("GET", "/api/auth/2fa/status", token=token2)
+        check("GET /2fa/status shows 2FA off after disable",
+              s == 200 and st.get("totp_enabled") is False, str(st))
         s, step4 = login("alice", "AlicePass123!")
         check("login works normally again after disabling 2FA",
               s == 200 and "access_token" in step4, str(step4))
+        # Enable again, then disable with a TOTP code (no password).
+        s, setup2 = req("POST", "/api/auth/2fa/setup", token=token2)
+        secret2 = setup2.get("secret", "")
+        s, _ = req("POST", "/api/auth/2fa/enable",
+                   {"code": pyotp.TOTP(secret2).now()}, token=token2)
+        check("2FA enabled a second time", s == 200, f"status={s}")
+        s, _ = req("POST", "/api/auth/2fa/disable",
+                   {"code": pyotp.TOTP(secret2).now()}, token=token2)
+        check("2FA disabled with an authenticator code", s == 200,
+              f"status={s}")
+        s, step5 = login("alice", "AlicePass123!")
+        check("plain login works after code-based disable",
+              s == 200 and "access_token" in step5, str(step5))
+
+
+        # --- Username & password rules (v2.2.0) ---
+        s, avail = req("GET", "/api/auth/username-available?username=alice")
+        check("username-available: taken name is not available",
+              s == 200 and avail.get("available") is False
+              and "taken" in (avail.get("reason") or ""), str(avail))
+        s, avail = req("GET",
+                       "/api/auth/username-available?username=brand.new_name2")
+        check("username-available: free name is available",
+              s == 200 and avail.get("available") is True, str(avail))
+        s, avail = req("GET",
+                       "/api/auth/username-available?username=bad%20name")
+        check("username-available: name with a space is invalid",
+              s == 200 and avail.get("available") is False, str(avail))
+        for weak, why in [
+                ("Short1!", "too short"),
+                ("LongPassword!", "no number"),
+                ("LongPass123", "no special character"),
+                ("12345678!", "no letter")]:
+            s, body = register_user("weakuser", weak)
+            check(f"weak password rejected ({why})",
+                  s == 400 and why.split()[-1] in str(body).lower()
+                  or s == 400 and "must contain" in str(body)
+                  or s == 400 and "at least 8" in str(body),
+                  f"status={s} {body}")
+        s, strong = register_user("carol2", "StrongPass1!")
+        check("strong password accepted", s == 201, str(strong))
+        s, _ = register_user("ALICE", "AlicePass123!")
+        check("duplicate username rejected (case-variant)",
+              s == 400, f"status={s}")
+        s, _ = register_user(" alice ", "AlicePass123!")
+        check("duplicate username rejected (whitespace-padded)",
+              s == 400, f"status={s}")
+        s, _ = register_user("bad name", "StrongPass1!")
+        check("username with a space rejected", s == 400, f"status={s}")
+        s, _ = register_user("ab", "StrongPass1!")
+        check("username under 3 chars rejected", s == 400, f"status={s}")
+        # Password change: wrong current, weak new, strong new.
+        s, tok_body = login("carol2", "StrongPass1!")
+        carol2 = tok_body.get("access_token", "")
+        s, _ = req("POST", "/api/auth/change-password",
+                   {"current_password": "WrongPass1!",
+                    "new_password": "NewPass2@"}, token=carol2)
+        check("password change with wrong current password rejected",
+              s == 400, f"status={s}")
+        s, _ = req("POST", "/api/auth/change-password",
+                   {"current_password": "StrongPass1!",
+                    "new_password": "weak"}, token=carol2)
+        check("password change to a weak password rejected",
+              s == 400, f"status={s}")
+        s, _ = req("POST", "/api/auth/change-password",
+                   {"current_password": "StrongPass1!",
+                    "new_password": "NewPass2@"}, token=carol2)
+        check("password change to a strong password works",
+              s == 200, f"status={s}")
+        s, _ = login("carol2", "NewPass2@")
+        check("login works with the new password",
+              s == 200 and "access_token" in _, str(_))
+
+        # --- "Are you human?" bot check (v2.2.0) ---
+        s, chal = req("GET", "/api/auth/human-challenge")
+        check("human challenge issued (no answer in the response)",
+              s == 200 and chal.get("challenge_id")
+              and chal.get("question") and "answer" not in chal,
+              str(chal)[:100])
+        s, _ = req("POST", "/api/auth/register",
+                   {"username": "nohuman", "password": "StrongPass1!"})
+        check("register without a challenge fails", s == 400
+              and "human" in str(_).lower(), f"status={s} {_}")
+        cid, answer = solve_challenge()
+        time.sleep(2.1)
+        s, _ = req("POST", "/api/auth/register",
+                   {"username": "wronghuman", "password": "StrongPass1!",
+                    "challenge_id": cid, "human_answer": "999999"})
+        check("register with a wrong answer fails", s == 400
+              and "human" in str(_).lower(), f"status={s} {_}")
+        s, _ = register_user("honeypotuser", "StrongPass1!",
+                             website="http://spam.example")
+        check("honeypot filled fails registration", s == 400,
+              f"status={s} {_}")
+        cid, answer = solve_challenge()
+        time.sleep(2.1)
+        s, ok_reg = req("POST", "/api/auth/register",
+                        {"username": "humanuser", "password": "StrongPass1!",
+                         "challenge_id": cid, "human_answer": answer})
+        check("register with the right answer succeeds",
+              s == 201, f"status={s} {ok_reg}")
+        s, _ = req("POST", "/api/auth/register",
+                   {"username": "reuseuser", "password": "StrongPass1!",
+                    "challenge_id": cid, "human_answer": answer})
+        check("reusing a challenge id fails", s == 400, f"status={s} {_}")
+
+        # --- Appearance customization (v2.2.0) ---
+        s, _ = req("GET", "/api/settings/appearance")
+        check("appearance needs login", s == 401, f"status={s}")
+        s, look = req("GET", "/api/settings/appearance", token=token)
+        check("appearance defaults are the black FileVault look",
+              s == 200 and look.get("theme") == "dark"
+              and look.get("accent") == "#5b8cff"
+              and look.get("app_name") == "FileVault"
+              and look.get("density") == "comfortable", str(look))
+        s, saved = req("PUT", "/api/settings/appearance",
+                       {"theme": "light", "accent": "#22c55e",
+                        "app_name": "My Vault",
+                        "welcome_message": "My files, my rules.",
+                        "density": "compact"}, token=token)
+        check("appearance saved", s == 200
+              and saved.get("theme") == "light"
+              and saved.get("accent") == "#22c55e"
+              and saved.get("app_name") == "My Vault", str(saved))
+        s, look = req("GET", "/api/settings/appearance", token=token)
+        check("appearance persists across requests",
+              s == 200 and look.get("theme") == "light"
+              and look.get("density") == "compact"
+              and look.get("welcome_message") == "My files, my rules.",
+              str(look))
+        s, _ = req("PUT", "/api/settings/appearance",
+                   {"theme": "neon"}, token=token)
+        check("invalid theme rejected", s == 400, f"status={s} {_}")
+        s, _ = req("PUT", "/api/settings/appearance",
+                   {"accent": "not-a-colour"}, token=token)
+        check("invalid accent rejected", s == 400, f"status={s} {_}")
+        s, _ = req("PUT", "/api/settings/appearance",
+                   {"app_name": ""}, token=token)
+        check("empty app name rejected", s == 400, f"status={s} {_}")
+        s, _ = req("PUT", "/api/settings/appearance",
+                   {"theme": "dark", "accent": "#5b8cff",
+                    "app_name": "FileVault",
+                    "welcome_message": "AES-256-GCM encrypted file vault — "
+                    "your files, your password.",
+                    "density": "comfortable"}, token=token)
+        check("appearance reset to defaults", s == 200
+              and _.get("theme") == "dark", f"status={s} {_}")
+
+        # --- Uploads: any type, unlimited count, upload-many ---
+        mixed = [
+            ("note.txt", b"hello text", "text/plain"),
+            ("doc.pdf", b"%PDF-1.4 fake pdf bytes", "application/pdf"),
+            ("photo.png", b"\x89PNG\r\n\x1a\n fake png",
+             "image/png"),
+            ("archive.zip", b"PK\x03\x04 fake zip", "application/zip"),
+            ("weird.xyz123", b"unusual extension", "application/octet-stream"),
+        ]
+        s, many = multipart_upload_many(token, mixed, "FilePass123!")
+        check("upload-many with mixed types — all accepted",
+              s == 201 and many.get("uploaded") == 5
+              and many.get("failed") == 0, f"status={s} {many}")
+        s, files = req("GET", "/api/files", token=token)
+        names = {f["filename"] for f in files} if s == 200 else set()
+        check("mixed-type files are all listed",
+              {"note.txt", "doc.pdf", "photo.png", "archive.zip",
+               "weird.xyz123"} <= names, str(sorted(names)))
+        batch = [(f"batch-{i:02d}.bin", f"batch file {i}".encode(),
+                  "application/octet-stream") for i in range(12)]
+        s, many = multipart_upload_many(token, batch, "FilePass123!")
+        check("upload-many with 12 files — all accepted",
+              s == 201 and many.get("uploaded") == 12, f"status={s} {many}")
+        bad_batch = [
+            ("good-one.txt", b"good file", "text/plain"),
+            ("empty.txt", b"", "text/plain"),
+            ("good-two.txt", b"another good file", "text/plain"),
+        ]
+        s, many = multipart_upload_many(token, bad_batch, "FilePass123!")
+        by_name = {r["filename"]: r for r in many.get("results", [])}
+        check("one bad file in a batch — good ones still succeed",
+              s == 201 and many.get("uploaded") == 2
+              and many.get("failed") == 1
+              and by_name.get("good-one.txt", {}).get("status") == "ok"
+              and by_name.get("good-two.txt", {}).get("status") == "ok"
+              and by_name.get("empty.txt", {}).get("status") == "error",
+              f"status={s} {many}")
 
         # --- Delete (all versions + shares go with the file) ---
         s, deleted = req("DELETE", f"/api/files/{fid}", token=token)
@@ -494,7 +827,7 @@ def main():
         # Rate limiting: hammer the login endpoint — after the
         # per-minute limit, the server must answer 429, not 401.
         _statuses = []
-        for _ in range(30):
+        for _ in range(130):
             _s, _b = req("POST", "/api/auth/login",
                          {"username": "alice", "password": "wrongpass"})
             _statuses.append(_s)
@@ -531,7 +864,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "2.1.0" in _p.stdout,
+              _p.returncode == 0 and "2.2.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -556,6 +889,76 @@ def main():
                       "postgresql+psycopg://"),
                   f"rc={_p.returncode} out={_p.stdout.strip()} "
                   f"err={_p.stderr.strip()[-120:]}")
+
+        # --- Firewall (v2.2.0, separate servers) ---
+        # Server 2: auto-block after 5 failed logins, 3-second block.
+        fw = start_server(8002, {
+            "FILEVAULT_HUMAN_CHECK": "off",
+            "FILEVAULT_FIREWALL_FAILED_LOGIN_LIMIT": "5",
+            "FILEVAULT_FIREWALL_RATE_LIMIT_HITS": "1000",
+            "FILEVAULT_FIREWALL_BLOCK_SECONDS": "3",
+            "FILEVAULT_FIREWALL_WINDOW_SECONDS": "600",
+        })
+        try:
+            for _ in range(5):
+                _s, _b = req_on(8002, "POST", "/api/auth/login",
+                                {"username": "ghost",
+                                 "password": "wrongpass"})
+            _s, _b = req_on(8002, "GET", "/api/health")
+            check("IP that fails login repeatedly gets blocked (403)",
+                  _s == 403, f"status={_s} {_b}")
+            time.sleep(4)
+            _s, _b = req_on(8002, "GET", "/api/health")
+            check("blocked IP is unblocked after the window",
+                  _s == 200, f"status={_s} {_b}")
+        finally:
+            fw.terminate()
+            fw.wait(timeout=10)
+        # Server 3: manually blocked IP.
+        blk = start_server(8003, {
+            "FILEVAULT_BLOCKED_IPS": "127.0.0.1",
+        })
+        try:
+            _s, _b = req_on(8003, "GET", "/api/health")
+            check("manually blocked IP gets 403",
+                  _s == 403, f"status={_s} {_b}")
+        finally:
+            blk.terminate()
+            blk.wait(timeout=10)
+        # Server 4: login needs a human check after 3 failures.
+        hc = start_server(8004, {
+            "FILEVAULT_HUMAN_CHECK": "on",
+            "FILEVAULT_FIREWALL_FAILED_LOGIN_LIMIT": "1000",
+            "FILEVAULT_FIREWALL_RATE_LIMIT_HITS": "1000",
+        })
+        try:
+            _base4 = "http://127.0.0.1:8004"
+            _s, _b = register_user("humanlogin", "StrongPass1!",
+                                   base=_base4)
+            check("human-check server: register works", _s == 201,
+                  f"status={_s} {_b}")
+            for _ in range(3):
+                _s, _b = req_on(8004, "POST", "/api/auth/login",
+                                {"username": "humanlogin",
+                                 "password": "wrongpass"})
+            _s, _b = req_on(8004, "POST", "/api/auth/login",
+                            {"username": "humanlogin",
+                             "password": "StrongPass1!"})
+            check("login after 3 failures needs a human check",
+                  _s == 400 and "human" in str(_b).lower(),
+                  f"status={_s} {_b}")
+            _cid, _ans = solve_challenge(_base4)
+            time.sleep(2.1)
+            _s, _b = req_on(8004, "POST", "/api/auth/login",
+                            {"username": "humanlogin",
+                             "password": "StrongPass1!",
+                             "challenge_id": _cid, "human_answer": _ans})
+            check("login with a solved challenge works",
+                  _s == 200 and "access_token" in _b,
+                  f"status={_s} {str(_b)[:80]}")
+        finally:
+            hc.terminate()
+            hc.wait(timeout=10)
     finally:
         proc.terminate()
         proc.wait(timeout=10)

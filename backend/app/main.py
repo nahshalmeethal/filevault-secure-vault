@@ -1,4 +1,31 @@
-"""FileVault API — FastAPI entry point (v2.1.0).
+"""FileVault API — FastAPI entry point (v2.2.0).
+
+v2.2.0 — optional 2FA + fully customizable website + account rules
++ bot check + unlimited uploads:
+  - 2FA is OPTIONAL and OFF by default. Login with 2FA off is just
+    password -> JWT. With 2FA on, password -> 5-minute challenge
+    token -> TOTP/backup code -> JWT. GET /api/auth/2fa/status.
+    Disable with password OR a TOTP code. See routes/auth.py.
+  - Fully customizable website: theme (dark/light/system), accent
+    colour, app name, welcome message, layout density — saved per
+    user at /api/settings/appearance, CSS variables drive the site.
+  - Username rules: 3–30 chars, letters/numbers/_/. only, unique
+    case-insensitively; GET /api/auth/username-available.
+    Password rules: 8+ chars, a letter, a number, a special char.
+    Both enforced server-side at register + password change.
+  - "Are you human?" bot check built in (no external service):
+    GET /api/auth/human-challenge; required on register and on
+    login after 3 failed attempts from the same IP. Honeypot field
+    + 2-second minimum time. FILEVAULT_HUMAN_CHECK=off skips it.
+  - Uploads: ANY file type, UNLIMITED number of files per user.
+    Per-file size limit is now 1 GB by default
+    (FILEVAULT_MAX_UPLOAD_MB, default 1024, configurable).
+  - Multi-file upload: pick/drop many files at once, one
+    "Upload all", per-file done/failed — POST /api/files/upload-many.
+  - In-app firewall: IP blocklist, auto-block after abuse
+    (20 failed logins / 50 rate-limit hits in 10 min -> 1 hour),
+    optional allow list, blocked attempts in the audit log.
+    UFW rules for self-hosting in DEPLOYMENT.md.
 
 v2.1.0 — backend hardening + free hosting ready:
   - Security headers on every response (HSTS, nosniff, frame deny,
@@ -8,8 +35,6 @@ v2.1.0 — backend hardening + free hosting ready:
   - Production needs a real JWT secret: FILEVAULT_ENV=production
     with no (or a short) FILEVAULT_JWT_SECRET fails startup
   - CORS locked to FILEVAULT_ALLOWED_ORIGINS (no wildcard)
-  - Upload size limit is configurable (FILEVAULT_MAX_UPLOAD_MB,
-    default 100 MB)
   - Client-side WebCrypto encryption is now the DEFAULT for uploads
     in the web frontend; server-side encryption is the fallback
   - Optional Postgres: set FILEVAULT_DATABASE_URL (SQLite default)
@@ -31,16 +56,17 @@ from app.core.config import (
     validate_production_config,
 )
 from app.core.database import db_session, init_db
+from app.core.firewall import FirewallMiddleware
 from app.core.headers import SecurityHeadersMiddleware
 from app.core.security import get_user
 from app.core.sync import manager
-from app.routes import auth, files, shares
+from app.routes import auth, files, settings, shares
 
 # Fail fast in production with a missing or weak JWT secret, before
 # the server starts accepting requests.
 validate_production_config()
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 
 app = FastAPI(
     title="FileVault API",
@@ -48,7 +74,9 @@ app = FastAPI(
     version=VERSION,
 )
 
-# Security headers on every response (API + web frontend).
+# Firewall first — blocked IPs never reach a route. Then security
+# headers on every response (API + web frontend).
+app.add_middleware(FirewallMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 
 # CORS — only the exact origins in FILEVAULT_ALLOWED_ORIGINS.
@@ -63,6 +91,8 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(files.router, prefix="/api/files", tags=["files"])
+app.include_router(settings.router, prefix="/api/settings",
+                   tags=["settings"])
 app.include_router(shares.router, tags=["shares"])
 
 

@@ -138,6 +138,21 @@ class AuditLog(Base):
     detail = Column(String(500), default="")
 
 
+class AppearanceSettings(Base):
+    """Per-user website customization (v2.2.0).
+
+    One row per user, JSON in `settings`. A separate table (not a
+    column on users) so existing databases gain it automatically
+    via create_all — no migration needed. Defaults live in
+    routes/settings.py (DEFAULT_APPEARANCE).
+    """
+    __tablename__ = "appearance_settings"
+    username = Column(String(64), ForeignKey("users.username"),
+                      primary_key=True)
+    settings = Column(Text, nullable=False, default="{}")
+    updated_at = Column(DateTime, default=_now, nullable=False)
+
+
 def init_db() -> None:
     """Create all tables if they do not exist yet."""
     STORAGE_DIR.mkdir(parents=True, exist_ok=True)

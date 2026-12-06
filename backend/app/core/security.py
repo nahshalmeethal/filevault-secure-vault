@@ -15,6 +15,7 @@ Enhancement 4 — two-factor authentication (TOTP):
 """
 import hashlib
 import json
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -61,13 +62,60 @@ def get_user(username: str, db: Session) -> User | None:
     return db.get(User, username.strip().lower())
 
 
-def create_user(username: str, password: str, db: Session) -> dict:
-    """Register a user. Raises ValueError if the name is taken/weak."""
-    username = username.strip().lower()
-    if len(username) < 3 or len(username) > 64:
-        raise ValueError("Username must be 3–64 characters.")
+# --- Username & password rules (v2.2.0) -------------------------------
+# Username: 3–30 chars, letters/numbers/underscore/dot only, no spaces.
+# Stored lowercased and trimmed, so "Nahshal" and "nahshal" are the
+# same name and a username can only be taken once.
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9_.]{3,30}$")
+# Password: 8+ chars, at least one letter, one number, one special char.
+_SPECIAL_CHARS = set("!@#$%^&*_-+=")
+
+
+def validate_username(username: str) -> str:
+    """Trim + lowercase a username, or raise ValueError saying why not."""
+    name = (username or "").strip().lower()
+    if len(name) < 3 or len(name) > 30:
+        raise ValueError("Username must be 3–30 characters.")
+    if " " in (username or ""):
+        raise ValueError("Username cannot contain spaces.")
+    if not _USERNAME_RE.match(name):
+        raise ValueError(
+            "Username may only contain letters, numbers, underscore "
+            "and dot.")
+    return name
+
+
+def validate_password_strength(password: str) -> None:
+    """Raise ValueError naming exactly which password rule failed."""
+    password = password or ""
     if len(password) < 8:
         raise ValueError("Password must be at least 8 characters.")
+    if not any(c.isalpha() for c in password):
+        raise ValueError("Password must contain at least one letter.")
+    if not any(c.isdigit() for c in password):
+        raise ValueError("Password must contain at least one number.")
+    if not any(c in _SPECIAL_CHARS for c in password):
+        raise ValueError(
+            "Password must contain at least one special character "
+            "(! @ # $ % ^ & * _ - + =).")
+
+
+def username_available(username: str, db: Session) -> dict:
+    """For GET /api/auth/username-available — live check while typing."""
+    try:
+        name = validate_username(username)
+    except ValueError as exc:
+        return {"username": (username or "").strip(),
+                "available": False, "reason": str(exc)}
+    taken = get_user(name, db) is not None
+    return {"username": name, "available": not taken,
+            "reason": "Username is already taken." if taken else None}
+
+
+def create_user(username: str, password: str, db: Session) -> dict:
+    """Register a user. Raises ValueError if the name is taken/weak."""
+    username = validate_username(username)
+    validate_password_strength(password)
     if get_user(username, db) is not None:
         raise ValueError("Username is already taken.")
     user = User(username=username,
@@ -78,6 +126,18 @@ def create_user(username: str, password: str, db: Session) -> dict:
     return {"username": username,
             "created_at": user.created_at.isoformat()
             if user.created_at else None}
+
+
+def change_password(username: str, current_password: str,
+                    new_password: str, db: Session) -> None:
+    """Change a password — checks the old one, then the strength rules."""
+    user = get_user(username, db)
+    if user is None or not verify_user_password(current_password,
+                                                user.password_hash):
+        raise ValueError("Current password is incorrect.")
+    validate_password_strength(new_password)
+    user.password_hash = hash_user_password(new_password)
+    db.commit()
 
 
 def authenticate_user(username: str, password: str,
@@ -100,6 +160,48 @@ def create_access_token(username: str) -> str:
         "exp": now + timedelta(minutes=JWT_EXPIRE_MINUTES),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def create_2fa_challenge_token(username: str) -> str:
+    """Short-lived (5 min) token proving step 1 of login passed.
+
+    The 2FA step only accepts this token (or, for old clients, the
+    username) — a code alone, without a passed password, is useless.
+    Each token carries a unique id (jti) and is single-use: once a
+    2FA login succeeds with it, it can never be replayed.
+    """
+    now = datetime.now(timezone.utc)
+    payload = {"sub": username, "purpose": "2fa_challenge",
+               "jti": secrets.token_hex(8),
+               "iat": now, "exp": now + timedelta(minutes=5)}
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+# Challenge token ids already used for a successful 2FA login.
+_used_challenge_jtis: set = set()
+
+
+def verify_2fa_challenge_token(token: str) -> str | None:
+    """Return the username from a valid, unused challenge token."""
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except jwt.InvalidTokenError:
+        return None
+    if payload.get("purpose") != "2fa_challenge":
+        return None
+    if payload.get("jti") in _used_challenge_jtis:
+        return None
+    return payload.get("sub")
+
+
+def consume_2fa_challenge_token(token: str) -> None:
+    """Mark a challenge token used (call after a successful 2FA login)."""
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        if payload.get("jti"):
+            _used_challenge_jtis.add(payload["jti"])
+    except jwt.InvalidTokenError:
+        pass
 
 
 def get_current_user(
@@ -178,6 +280,17 @@ def disable_2fa(username: str, password: str, db: Session) -> None:
     user = get_user(username, db)
     if user is None or not verify_user_password(password, user.password_hash):
         raise ValueError("Incorrect password.")
+    user.totp_enabled = False
+    user.totp_secret = None
+    user.backup_codes = None
+    db.commit()
+
+
+def disable_2fa_with_code(username: str, db: Session) -> None:
+    """Turn 2FA off after the caller already verified a TOTP code."""
+    user = get_user(username, db)
+    if user is None:
+        raise ValueError("User not found.")
     user.totp_enabled = False
     user.totp_secret = None
     user.backup_codes = None

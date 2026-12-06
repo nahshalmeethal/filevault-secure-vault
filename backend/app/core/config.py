@@ -14,11 +14,24 @@ Environment variables:
                            Postgres — needs psycopg, see requirements)
   FILEVAULT_ALLOWED_ORIGINS comma-separated CORS origins (default:
                            http://127.0.0.1:8000, http://localhost:8000)
-  FILEVAULT_MAX_UPLOAD_MB  max upload size in MB (default: 100)
+  FILEVAULT_MAX_UPLOAD_MB  max upload size in MB (default: 1024 = 1 GB)
   FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE   login/register/2FA limit
                            per IP per minute (default: 10)
   FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE  share download limit
                            per IP per minute (default: 20)
+  FILEVAULT_HUMAN_CHECK  "on" (default) or "off" — the built-in
+                           "Are you human?" check on registration
+                           (and on login after 3 failed attempts
+                           from the same IP). See core/humancheck.py.
+  FILEVAULT_BLOCKED_IPS   comma-separated IPs that always get 403
+  FILEVAULT_ALLOWED_IPS   comma-separated IPs; when set, ONLY these
+                           IPs can reach the API. See core/firewall.py.
+  FILEVAULT_FIREWALL_BLOCK_SECONDS  auto-block duration (default 3600)
+  FILEVAULT_FIREWALL_WINDOW_SECONDS abuse window (default 600)
+  FILEVAULT_FIREWALL_FAILED_LOGIN_LIMIT  failed logins in the window
+                           that trigger an auto-block (default 20)
+  FILEVAULT_FIREWALL_RATE_LIMIT_HITS  rate-limit hits in the window
+                           that trigger an auto-block (default 50)
 """
 import os
 from pathlib import Path
@@ -62,7 +75,7 @@ ALLOWED_ORIGINS = [
 ]
 
 # Upload limits
-MAX_UPLOAD_MB = int(os.environ.get("FILEVAULT_MAX_UPLOAD_MB", "100"))
+MAX_UPLOAD_MB = int(os.environ.get("FILEVAULT_MAX_UPLOAD_MB", "1024"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
 # Rate limits (per IP, per minute)
@@ -70,6 +83,30 @@ RATE_LIMIT_AUTH_PER_MINUTE = int(
     os.environ.get("FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE", "10"))
 RATE_LIMIT_SHARE_PER_MINUTE = int(
     os.environ.get("FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE", "20"))
+
+# "Are you human?" bot check (v2.2.0) — on by default for
+# registration. Set FILEVAULT_HUMAN_CHECK=off to skip it.
+HUMAN_CHECK_ENABLED = (
+    os.environ.get("FILEVAULT_HUMAN_CHECK", "on").strip().lower()
+    not in {"off", "false", "0", "no"})
+
+
+def _ip_list(value: str) -> list:
+    return [ip.strip() for ip in value.split(",") if ip.strip()]
+
+
+# In-app firewall (v2.2.0) — see core/firewall.py. In-memory per
+# process; multi-worker deployments need a proxy-level firewall.
+BLOCKED_IPS = _ip_list(os.environ.get("FILEVAULT_BLOCKED_IPS", ""))
+ALLOWED_IPS = _ip_list(os.environ.get("FILEVAULT_ALLOWED_IPS", ""))
+FIREWALL_BLOCK_SECONDS = int(
+    os.environ.get("FILEVAULT_FIREWALL_BLOCK_SECONDS", "3600"))
+FIREWALL_WINDOW_SECONDS = int(
+    os.environ.get("FILEVAULT_FIREWALL_WINDOW_SECONDS", "600"))
+FIREWALL_FAILED_LOGIN_LIMIT = int(
+    os.environ.get("FILEVAULT_FIREWALL_FAILED_LOGIN_LIMIT", "20"))
+FIREWALL_RATE_LIMIT_HITS = int(
+    os.environ.get("FILEVAULT_FIREWALL_RATE_LIMIT_HITS", "50"))
 
 for _d in (FILES_DIR, METADATA_DIR, AUDIT_DIR):  # METADATA_DIR/AUDIT_DIR kept for migration only
     _d.mkdir(parents=True, exist_ok=True)

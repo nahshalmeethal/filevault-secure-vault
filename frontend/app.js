@@ -1,11 +1,16 @@
-/* FileVault web app v2.1.0 — talks to the FastAPI backend on the same origin.
-   Features: JWT login + TOTP 2FA, file versions, share links, live sync
-   over WebSocket, and optional client-side WebCrypto encryption. */
+/* FileVault web app v2.2.0 — talks to the FastAPI backend on the same origin.
+   Features: JWT login + optional TOTP 2FA (off by default), file
+   versions, share links, live sync over WebSocket, client-side
+   WebCrypto encryption (default), multi-file upload, per-user
+   appearance customization, username/password rules, and the
+   built-in "Are you human?" check. */
 const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem("fv_token") || "";
 let currentUser = localStorage.getItem("fv_user") || "";
 let pending2faUser = "";
+let pending2faChallenge = "";
 let ws = null;
+let queue = []; // files waiting to upload: {file, status}
 
 function showAuth() {
   $("authCard").classList.remove("hidden");
@@ -21,6 +26,7 @@ function showVault() {
   refreshList();
   refreshAudit();
   refresh2faStatus();
+  loadAppearanceFromServer();
   connectLive();
 }
 async function api(path, opts = {}) {
@@ -32,6 +38,116 @@ async function api(path, opts = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || ("Request failed: " + res.status));
   return data;
+}
+
+/* --- Appearance / customization (v2.2.0) ---
+   Defaults = the black/minimal FileVault look. Saved per user on
+   the server; a localStorage copy applies before login. */
+const DEFAULT_APPEARANCE = {
+  theme: "dark", accent: "#5b8cff", app_name: "FileVault",
+  welcome_message: "AES-256-GCM encrypted file vault — your files, your password.",
+  density: "comfortable",
+};
+const ACCENTS = ["#5b8cff", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#ec4899"];
+let appearance = { ...DEFAULT_APPEARANCE };
+try {
+  appearance = { ...DEFAULT_APPEARANCE,
+    ...JSON.parse(localStorage.getItem("fv_appearance") || "{}") };
+} catch { /* corrupted saved look — fall back to defaults */ }
+
+function applyAppearance(a) {
+  appearance = { ...DEFAULT_APPEARANCE, ...a };
+  const root = document.documentElement;
+  // Theme: "system" follows the OS; dark/light force one.
+  let theme = appearance.theme;
+  if (theme === "system") {
+    theme = window.matchMedia("(prefers-color-scheme: light)").matches
+      ? "light" : "dark";
+  }
+  root.setAttribute("data-theme", theme);
+  root.setAttribute("data-density", appearance.density);
+  root.style.setProperty("--accent", appearance.accent);
+  document.title = appearance.app_name + " — Secure File Vault";
+  $("appTitle").textContent = "🔐 " + appearance.app_name;
+  $("welcomeMsg").textContent = appearance.welcome_message;
+  $("themeSelect").value = appearance.theme;
+  $("densitySelect").value = appearance.density;
+  $("appNameInput").value = appearance.app_name;
+  $("welcomeInput").value = appearance.welcome_message;
+  $("accentInput").value = appearance.accent;
+  document.querySelectorAll("#swatches .swatch").forEach((el) => {
+    el.classList.toggle("selected",
+      el.dataset.color.toLowerCase() === appearance.accent.toLowerCase());
+  });
+  localStorage.setItem("fv_appearance", JSON.stringify(appearance));
+}
+function buildSwatches() {
+  const box = $("swatches");
+  box.innerHTML = "";
+  ACCENTS.forEach((color) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "swatch"; b.dataset.color = color;
+    b.style.background = color; b.title = color;
+    b.onclick = () => applyAppearance({ ...appearance, accent: color });
+    box.append(b);
+  });
+}
+async function loadAppearanceFromServer() {
+  if (!token) return;
+  try {
+    const saved = await api("/api/settings/appearance");
+    applyAppearance(saved);
+  } catch { /* server look unavailable — keep the local copy */ }
+}
+async function saveAppearance() {
+  try {
+    const saved = await api("/api/settings/appearance", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(appearance),
+    });
+    applyAppearance(saved);
+    $("customMsg").textContent = "Saved — your look is stored on your account.";
+  } catch (e) { $("customMsg").textContent = e.message; }
+}
+
+/* --- Password checklist (live) + username availability (v2.2.0) --- */
+function passwordRules(pw) {
+  return {
+    length: pw.length >= 8,
+    letter: /[A-Za-z]/.test(pw),
+    number: /[0-9]/.test(pw),
+    special: /[!@#$%^&*_\-+=]/.test(pw),
+  };
+}
+function tickChecklist(listId, pw) {
+  const rules = passwordRules(pw);
+  document.querySelectorAll(`#${listId} li`).forEach((li) => {
+    li.classList.toggle("done", !!rules[li.dataset.rule]);
+  });
+}
+let availTimer = null;
+async function checkUsername() {
+  const name = $("username").value.trim();
+  if (name.length < 3) { $("userAvail").textContent = ""; return; }
+  try {
+    const out = await api("/api/auth/username-available?username="
+      + encodeURIComponent(name));
+    $("userAvail").textContent = out.available
+      ? "✓ " + out.username + " is available"
+      : "✗ " + (out.reason || "Username is not available.");
+  } catch { /* availability is a hint, not a blocker */ }
+}
+
+/* --- "Are you human?" (v2.2.0) --- */
+let humanChallengeId = "";
+async function fetchHumanChallenge() {
+  try {
+    const out = await api("/api/auth/human-challenge");
+    humanChallengeId = out.challenge_id;
+    $("humanQuestion").textContent = out.question;
+    $("humanAnswer").value = "";
+    $("humanBox").classList.remove("hidden");
+  } catch { /* challenge unavailable — server will say so */ }
 }
 
 /* --- Live sync (Enhancement 6) --- */
@@ -53,7 +169,7 @@ function connectLive() {
   ws.onopen = () => { $("liveDot").textContent = "● live"; };
 }
 
-/* --- Auth + 2FA (Enhancement 4) --- */
+/* --- Auth + optional 2FA (Enhancement 4, optional since v2.2.0) --- */
 async function doAuth(mode) {
   const username = $("username").value.trim();
   const password = $("password").value;
@@ -61,30 +177,53 @@ async function doAuth(mode) {
   $("twoFaBox").classList.add("hidden");
   try {
     if (mode === "register") {
+      if (!humanChallengeId) await fetchHumanChallenge();
       await api("/api/auth/register", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({
+          username, password,
+          challenge_id: humanChallengeId,
+          human_answer: $("humanAnswer").value.trim(),
+          website: $("honeypot").value, // honeypot — humans leave it empty
+        }),
       });
+      // Registration worked — clear the challenge and log straight in.
+      humanChallengeId = "";
+      $("humanBox").classList.add("hidden");
     }
     const out = await api("/api/auth/login", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({
+        username, password,
+        challenge_id: humanChallengeId || undefined,
+        human_answer: $("humanAnswer").value.trim() || undefined,
+      }),
     });
     if (out.requires_2fa) {
+      // Password passed; the server gave a 5-minute challenge token.
+      // The JWT only arrives after the second factor.
       pending2faUser = username;
+      pending2faChallenge = out.challenge_token || "";
       $("twoFaBox").classList.remove("hidden");
       return;
     }
     finishLogin(username, out.access_token);
-  } catch (e) { $("authError").textContent = e.message; }
+  } catch (e) {
+    $("authError").textContent = e.message;
+    // Server asked for a human check (e.g. too many failed logins):
+    // show the box so the next attempt includes an answer.
+    if (/human/i.test(e.message)) fetchHumanChallenge();
+    if (mode === "register") fetchHumanChallenge();
+  }
 }
 async function do2faLogin() {
   const code = $("twoFaCode").value.trim();
   $("twoFaError").textContent = "";
   try {
-    const body = /^\d{6}$/.test(code)
-      ? { username: pending2faUser, code }
-      : { username: pending2faUser, backup_code: code };
+    const body = { challenge_token: pending2faChallenge || undefined,
+                   username: pending2faUser };
+    if (/^\d{6}$/.test(code)) body.code = code;
+    else body.backup_code = code;
     const out = await api("/api/auth/login/2fa", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -100,10 +239,10 @@ function finishLogin(username, accessToken) {
 }
 async function refresh2faStatus() {
   try {
-    const me = await api("/api/auth/me");
-    $("twoFaStatus").textContent = me.totp_enabled
-      ? "2FA is ON for your account."
-      : "2FA is off. Turn it on for extra protection.";
+    const st = await api("/api/auth/2fa/status");
+    $("twoFaStatus").textContent = st.totp_enabled
+      ? "2FA is ON for your account — login asks for a code after your password."
+      : "2FA is off. Turn it on for extra protection — or leave it off, your account works fine without it.";
   } catch { $("twoFaStatus").textContent = "Could not load 2FA status."; }
 }
 async function setup2fa() {
@@ -129,15 +268,33 @@ async function enable2fa() {
   } catch (e) { $("twoFaSetupError").textContent = e.message; }
 }
 async function disable2fa() {
-  const password = prompt("Your account password to turn off 2FA:");
+  const password = prompt("Your account password to turn off 2FA (leave blank to use an authenticator code instead):");
   if (password === null) return;
   try {
+    const body = password
+      ? { password }
+      : { code: prompt("Authenticator code to turn off 2FA:") || "" };
     await api("/api/auth/2fa/disable", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify(body),
     });
     refresh2faStatus();
   } catch (e) { alert(e.message); }
+}
+async function changePassword() {
+  const out = $("pwChangeMsg");
+  out.textContent = "";
+  try {
+    await api("/api/auth/change-password", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        current_password: $("currentPassword").value,
+        new_password: $("newPassword").value,
+      }),
+    });
+    out.textContent = "Password changed.";
+    $("currentPassword").value = ""; $("newPassword").value = "";
+  } catch (e) { out.textContent = e.message; }
 }
 
 /* --- Client-side WebCrypto encryption (the DEFAULT since v2.1.0) ---
@@ -271,30 +428,85 @@ async function refreshAudit() {
     if (!rows.length) list.innerHTML = "<li class='muted'>No activity yet.</li>";
   } catch { /* audit is a bonus, ignore failures */ }
 }
-async function upload() {
-  const file = $("fileInput").files[0];
+
+/* --- Multi-file upload (v2.2.0) ---
+   Pick many files at once or drop many at once (mixed types in one
+   drop are fine). They queue up with name/size/type and a remove
+   button each; one "Upload all" sends them in a single request to
+   /api/files/upload-many, and each file reports done/failed on its
+   own — one failure never stops the others. */
+function fmtSize(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+  return (n / 1024 / 1024).toFixed(1) + " MB";
+}
+function renderQueue() {
+  const list = $("queueList");
+  list.innerHTML = "";
+  queue.forEach((item, i) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "name"; name.textContent = item.file.name;
+    const meta = document.createElement("span");
+    meta.className = "meta";
+    meta.textContent = `${fmtSize(item.file.size)} · ${item.file.type || "unknown type"} · ${item.status}`;
+    const rm = document.createElement("button");
+    rm.textContent = "✕ Remove"; rm.className = "ghost";
+    rm.onclick = () => { queue.splice(i, 1); renderQueue(); };
+    li.append(name, meta, rm);
+    list.append(li);
+  });
+  if (!queue.length) {
+    list.innerHTML = "<li class='muted'>No files queued — pick or drop some above.</li>";
+  }
+}
+function addToQueue(files) {
+  for (const f of files) queue.push({ file: f, status: "queued" });
+  renderQueue();
+}
+async function uploadAll() {
   const password = $("filePassword").value;
   $("uploadError").textContent = "";
-  if (!file) { $("uploadError").textContent = "Choose a file first."; return; }
+  if (!queue.length) { $("uploadError").textContent = "Choose files first."; return; }
   if (password.length < 8) { $("uploadError").textContent = "File password must be at least 8 characters."; return; }
+  queue.forEach((item) => { item.status = "uploading…"; });
+  renderQueue();
   try {
-    let payload = file;
-    let clientEncrypted = false;
-    if ($("clientEncrypt").checked) {
-      const plain = new Uint8Array(await file.arrayBuffer());
-      payload = new Blob([await encryptInBrowser(plain, password)]);
-      clientEncrypted = true;
-    }
     const fd = new FormData();
-    fd.append("file", payload, file.name); fd.append("password", password);
-    fd.append("label", $("label").value); fd.append("category", $("category").value);
+    for (const item of queue) {
+      let payload = item.file;
+      if ($("clientEncrypt").checked) {
+        const plain = new Uint8Array(await item.file.arrayBuffer());
+        payload = new Blob([await encryptInBrowser(plain, password)],
+                           { type: item.file.type });
+      }
+      fd.append("files", payload, item.file.name);
+    }
+    fd.append("password", password);
+    fd.append("label", $("label").value);
+    fd.append("category", $("category").value);
     fd.append("notes", $("notes").value);
-    fd.append("client_encrypted", clientEncrypted ? "true" : "false");
-    await api("/api/files/upload", { method: "POST", body: fd });
+    fd.append("client_encrypted", $("clientEncrypt").checked ? "true" : "false");
+    const out = await api("/api/files/upload-many", { method: "POST", body: fd });
+    const byName = new Map(out.results.map((r) => [r.filename, r]));
+    queue.forEach((item) => {
+      const r = byName.get(item.file.name);
+      item.status = r && r.status === "ok" ? "✓ done" : "✗ failed: " + (r ? r.detail : "unknown");
+    });
+    renderQueue();
+    queue = queue.filter((item) => item.status.startsWith("✗"));
+    renderQueue();
     $("filePassword").value = ""; $("fileInput").value = "";
+    if (out.failed) $("uploadError").textContent = out.failed + " file(s) failed — they are still queued, fix and retry.";
     refreshList();
-  } catch (e) { $("uploadError").textContent = e.message; }
+  } catch (e) {
+    queue.forEach((item) => { item.status = "✗ failed: " + e.message; });
+    renderQueue();
+    $("uploadError").textContent = e.message;
+  }
 }
+
+/* --- Wire up --- */
 $("loginBtn").onclick = () => doAuth("login");
 $("registerBtn").onclick = () => doAuth("register");
 $("twoFaBtn").onclick = do2faLogin;
@@ -303,16 +515,39 @@ $("logoutBtn").onclick = () => {
   localStorage.removeItem("fv_token"); localStorage.removeItem("fv_user");
   showAuth();
 };
-$("uploadBtn").onclick = upload;
+$("uploadBtn").onclick = uploadAll;
 $("search").oninput = refreshList;
 $("twoFaSetupBtn").onclick = setup2fa;
 $("twoFaEnableBtn").onclick = enable2fa;
 $("twoFaDisableBtn").onclick = disable2fa;
+$("changePwBtn").onclick = changePassword;
+$("password").oninput = (e) => tickChecklist("pwChecklist", e.target.value);
+$("newPassword").oninput = (e) => tickChecklist("newPwChecklist", e.target.value);
+$("username").oninput = () => { clearTimeout(availTimer); availTimer = setTimeout(checkUsername, 400); };
+$("humanRefreshBtn").onclick = fetchHumanChallenge;
+$("themeSelect").onchange = (e) => applyAppearance({ ...appearance, theme: e.target.value });
+$("densitySelect").onchange = (e) => applyAppearance({ ...appearance, density: e.target.value });
+$("accentInput").oninput = (e) => applyAppearance({ ...appearance, accent: e.target.value });
+$("appNameInput").oninput = (e) => applyAppearance({ ...appearance, app_name: e.target.value || "FileVault" });
+$("welcomeInput").oninput = (e) => applyAppearance({ ...appearance, welcome_message: e.target.value });
+$("saveCustomBtn").onclick = saveAppearance;
+$("resetCustomBtn").onclick = async () => {
+  applyAppearance({ ...DEFAULT_APPEARANCE });
+  await saveAppearance();
+  $("customMsg").textContent = "Reset to the default FileVault look.";
+};
+window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+  if (appearance.theme === "system") applyAppearance(appearance);
+});
+$("fileInput").onchange = (e) => { addToQueue(e.target.files); e.target.value = ""; };
 const dz = $("dropzone");
 dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("over"); });
 dz.addEventListener("dragleave", () => dz.classList.remove("over"));
 dz.addEventListener("drop", (e) => {
   e.preventDefault(); dz.classList.remove("over");
-  if (e.dataTransfer.files.length) $("fileInput").files = e.dataTransfer.files;
+  if (e.dataTransfer.files.length) addToQueue(e.dataTransfer.files);
 });
+buildSwatches();
+applyAppearance(appearance);
+renderQueue();
 if (token && currentUser) showVault(); else showAuth();

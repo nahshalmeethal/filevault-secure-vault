@@ -9,8 +9,8 @@
 </head>
 <body>
 <header class="top">
-  <h1>🔐 FileVault</h1>
-  <p class="tag">AES-256-GCM encrypted file vault — your files, your password.</p>
+  <h1 id="appTitle">🔐 FileVault</h1>
+  <p class="tag" id="welcomeMsg">AES-256-GCM encrypted file vault — your files, your password.</p>
   <div id="userbar" class="userbar hidden">
     <span id="whoami"></span>
     <span id="liveDot" class="livedot" title="Live sync">● live</span>
@@ -24,8 +24,25 @@
     <p class="muted">Create an account, or log in. Your account password is
     hashed with PBKDF2 — it is never stored in plain text.</p>
     <label>Username <input id="username" autocomplete="username" placeholder="nahshal"></label>
+    <p id="userAvail" class="muted"></p>
     <label>Password <input id="password" type="password" autocomplete="current-password" placeholder="at least 8 characters"></label>
+    <ul id="pwChecklist" class="checklist">
+      <li data-rule="length">At least 8 characters</li>
+      <li data-rule="letter">At least one letter</li>
+      <li data-rule="number">At least one number</li>
+      <li data-rule="special">At least one special character (! @ # $ % ^ &amp; * _ - + =)</li>
+    </ul>
     <p id="authError" class="error"></p>
+    <!-- Honeypot: hidden from humans (see app.css .honeypot). A bot
+         that fills every field trips it and registration fails. -->
+    <div class="honeypot" aria-hidden="true">
+      <label>Website <input id="honeypot" type="text" tabindex="-1" autocomplete="off"></label>
+    </div>
+    <div id="humanBox" class="humanbox hidden">
+      <p>🤖 <strong>Are you human?</strong> <span id="humanQuestion"></span></p>
+      <label>Your answer <input id="humanAnswer" inputmode="numeric" placeholder="e.g. 12"></label>
+      <button id="humanRefreshBtn" type="button" class="ghost">New question</button>
+    </div>
     <div class="row">
       <button id="loginBtn" type="button">Log in</button>
       <button id="registerBtn" type="button" class="ghost">Register</button>
@@ -39,14 +56,16 @@
   </section>
 
   <section id="vaultCard" class="card hidden">
-    <h2>📤 Upload a file</h2>
-    <p class="muted">The file is encrypted in your browser first
-    (AES-256-GCM, WebCrypto) — the server never sees the plain file.
-    Remember the <strong>file password</strong> — without it the file
-    cannot be decrypted, by anyone.</p>
-    <div id="dropzone" class="dropzone">Drag &amp; drop a file here, or
-      <input id="fileInput" type="file">
+    <h2>📤 Upload files</h2>
+    <p class="muted">Pick as many files as you like — any type, no limit
+    on the number of files (each file up to 1 GB). Files are encrypted
+    in your browser first (AES-256-GCM, WebCrypto) — the server never
+    sees the plain file. Remember the <strong>file password</strong> —
+    without it the file cannot be decrypted, by anyone.</p>
+    <div id="dropzone" class="dropzone">Drag &amp; drop files here, or
+      <input id="fileInput" type="file" multiple>
     </div>
+    <ul id="queueList" class="filelist"></ul>
     <label>File password <input id="filePassword" type="password" placeholder="at least 8 characters"></label>
     <label><input id="clientEncrypt" type="checkbox" class="check" checked>
       Encrypt in my browser first (WebCrypto, on by default) — the server
@@ -55,7 +74,7 @@
     <label>Category <input id="category" placeholder="e.g. Personal"></label>
     <label>Notes <input id="notes" placeholder="optional"></label>
     <p id="uploadError" class="error"></p>
-    <button id="uploadBtn" type="button">🔒 Encrypt &amp; Upload</button>
+    <button id="uploadBtn" type="button">🔒 Encrypt &amp; Upload all</button>
     <p class="muted">Uploading a file with the same name as one you already
     have adds a new version — old versions are kept.</p>
 
@@ -64,10 +83,13 @@
     <p id="listError" class="error"></p>
     <ul id="fileList" class="filelist"></ul>
 
-    <h2>🔐 Two-factor authentication</h2>
+    <h2>🔐 Security</h2>
+    <p class="muted">Two-factor authentication is <strong>optional</strong>
+    and off by default. Your account works fine with just a password —
+    turn 2FA on only if you want the extra step at login.</p>
     <p class="muted" id="twoFaStatus">Loading…</p>
     <div class="row">
-      <button id="twoFaSetupBtn" type="button" class="ghost">Set up 2FA</button>
+      <button id="twoFaSetupBtn" type="button" class="ghost">Turn on 2FA</button>
       <button id="twoFaDisableBtn" type="button" class="ghost">Turn off 2FA</button>
     </div>
     <div id="twoFaSetupBox" class="hidden">
@@ -81,12 +103,51 @@
       <p id="twoFaBackup" class="muted"></p>
     </div>
 
+    <h3>Change password</h3>
+    <label>Current password <input id="currentPassword" type="password" autocomplete="current-password"></label>
+    <label>New password <input id="newPassword" type="password" autocomplete="new-password"></label>
+    <ul id="newPwChecklist" class="checklist">
+      <li data-rule="length">At least 8 characters</li>
+      <li data-rule="letter">At least one letter</li>
+      <li data-rule="number">At least one number</li>
+      <li data-rule="special">At least one special character (! @ # $ % ^ &amp; * _ - + =)</li>
+    </ul>
+    <p id="pwChangeMsg" class="muted"></p>
+    <button id="changePwBtn" type="button" class="ghost">Change password</button>
+
+    <h2>🎨 Customize</h2>
+    <p class="muted">Make FileVault yours. Everything here changes the
+    site live and is saved to your account.</p>
+    <label>Theme
+      <select id="themeSelect">
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+        <option value="system">System</option>
+      </select>
+    </label>
+    <label>Accent colour</label>
+    <div id="swatches" class="swatches"></div>
+    <label>Custom accent <input id="accentInput" type="color" value="#5b8cff"></label>
+    <label>App name <input id="appNameInput" maxlength="40" placeholder="FileVault"></label>
+    <label>Welcome message <input id="welcomeInput" maxlength="200" placeholder="AES-256-GCM encrypted file vault…"></label>
+    <label>Layout density
+      <select id="densitySelect">
+        <option value="comfortable">Comfortable</option>
+        <option value="compact">Compact</option>
+      </select>
+    </label>
+    <p id="customMsg" class="muted"></p>
+    <div class="row">
+      <button id="saveCustomBtn" type="button">Save my look</button>
+      <button id="resetCustomBtn" type="button" class="ghost">Reset to defaults</button>
+    </div>
+
     <h2>📝 Recent activity</h2>
     <ul id="auditList" class="filelist"></ul>
   </section>
 </main>
 
-<footer class="muted">FileVault v2.0.0 — MIT · AES-256-GCM · PBKDF2 · JWT · TOTP</footer>
+<footer class="muted" id="footer">FileVault v2.2.0 — MIT · AES-256-GCM · PBKDF2 · JWT · TOTP</footer>
 <script src="/app.js"></script>
 </body>
 </html>

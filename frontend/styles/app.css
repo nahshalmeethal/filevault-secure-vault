@@ -1,53 +1,118 @@
-/* FileVault — minimal dark theme, clean and simple. */
+/* FileVault — theme driven by CSS variables (v2.2.0).
+   The Customize panel changes --accent, --bg, --surface etc. live,
+   and the theme (dark / light / system) picks which set applies.
+   Defaults = the black/minimal FileVault look, unchanged. */
+:root {
+  --accent: #5b8cff;
+  --bg: #0b0b0f;
+  --surface: #14141c;
+  --surface-2: #0b0b0f;
+  --border: #262633;
+  --border-strong: #333344;
+  --text: #f2f2f2;
+  --muted: #9a9aad;
+  --danger: #ff7a7a;
+  --danger-bg: #3a1515;
+  --ok: #7dff9a;
+  --btn-bg: #f2f2f2;
+  --btn-text: #0b0b0f;
+  --radius: 12px;
+  --pad: 20px;
+  --gap: 10px;
+}
+:root[data-theme="light"] {
+  --bg: #f4f4f7;
+  --surface: #ffffff;
+  --surface-2: #ececf1;
+  --border: #dcdce4;
+  --border-strong: #b9b9c9;
+  --text: #14141c;
+  --muted: #5c5c70;
+  --danger: #c22f2f;
+  --danger-bg: #fde8e8;
+  --btn-bg: #14141c;
+  --btn-text: #f2f2f2;
+}
+:root[data-density="compact"] {
+  --pad: 12px;
+  --gap: 6px;
+  --radius: 8px;
+}
 * { box-sizing: border-box; }
 body {
-  margin: 0; background: #0b0b0f; color: #f2f2f2;
+  margin: 0; background: var(--bg); color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 .top { padding: 24px 16px 8px; text-align: center; }
 .top h1 { margin: 0; font-size: 28px; }
-.tag { color: #9a9aad; margin: 6px 0 0; }
+.tag { color: var(--muted); margin: 6px 0 0; }
 main { max-width: 640px; margin: 0 auto; padding: 12px 16px 32px; }
 .card {
-  background: #14141c; border: 1px solid #262633; border-radius: 12px;
-  padding: 20px; margin-top: 16px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--pad); margin-top: 16px;
 }
 h2 { margin: 4px 0 12px; font-size: 19px; }
-.muted { color: #9a9aad; font-size: 14px; }
-.error { color: #ff7a7a; min-height: 1em; font-size: 14px; }
+h3 { margin: 14px 0 6px; font-size: 15px; }
+.muted { color: var(--muted); font-size: 14px; }
+.error { color: var(--danger); min-height: 1em; font-size: 14px; }
+.ok { color: var(--ok); font-size: 14px; }
 .hidden { display: none; }
-label { display: block; margin: 10px 0; font-size: 14px; }
-input, button {
+label { display: block; margin: var(--gap) 0; font-size: 14px; }
+input, button, select {
   width: 100%; padding: 10px 12px; border-radius: 8px;
-  border: 1px solid #333344; background: #0b0b0f; color: #f2f2f2;
-  font-size: 15px;
+  border: 1px solid var(--border-strong); background: var(--surface-2);
+  color: var(--text); font-size: 15px;
 }
-input:focus { outline: 2px solid #5b8cff; }
+input:focus, select:focus { outline: 2px solid var(--accent); }
 button {
-  background: #f2f2f2; color: #0b0b0f; border: none;
+  background: var(--btn-bg); color: var(--btn-text); border: none;
   font-weight: 700; cursor: pointer; margin-top: 8px;
 }
-button.ghost { background: transparent; color: #f2f2f2; border: 1px solid #333344; }
+button.ghost { background: transparent; color: var(--text); border: 1px solid var(--border-strong); }
+button.accent { background: var(--accent); color: #fff; }
 .row { display: flex; gap: 10px; }
 .row button { flex: 1; }
 .dropzone {
-  border: 2px dashed #333344; border-radius: 10px; padding: 24px;
-  text-align: center; color: #9a9aad; margin: 10px 0;
+  border: 2px dashed var(--border-strong); border-radius: 10px; padding: 24px;
+  text-align: center; color: var(--muted); margin: 10px 0;
 }
-.dropzone.over { border-color: #5b8cff; color: #f2f2f2; }
+.dropzone.over { border-color: var(--accent); color: var(--text); }
 .filelist { list-style: none; padding: 0; }
 .filelist li {
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-  border-top: 1px solid #262633; padding: 10px 0; font-size: 14px;
+  border-top: 1px solid var(--border); padding: 10px 0; font-size: 14px;
 }
 .filelist .name { flex: 1 1 100%; font-weight: 600; }
-.filelist .meta { color: #9a9aad; font-size: 13px; }
+.filelist .meta { color: var(--muted); font-size: 13px; }
 .filelist button { width: auto; padding: 6px 10px; font-size: 13px; margin: 0; }
-.filelist button.danger { background: #3a1515; color: #ff9a9a; }
+.filelist button.danger { background: var(--danger-bg); color: var(--danger); }
 .userbar { display: flex; gap: 12px; justify-content: center; align-items: center; margin-top: 10px; }
 .userbar button { width: auto; padding: 6px 12px; }
 footer { text-align: center; padding: 16px; }
 input.check { width: auto; margin-right: 6px; }
+input[type="color"] { padding: 2px; height: 42px; cursor: pointer; }
 .qr { max-width: 200px; background: #fff; padding: 8px; border-radius: 8px; }
-.livedot { color: #7dff9a; font-size: 13px; }
-code { background: #262633; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+.livedot { color: var(--ok); font-size: 13px; }
+code { background: var(--border); padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+/* Password / username checklists — tick off live as you type. */
+.checklist { list-style: none; padding: 0; margin: 6px 0; font-size: 13px; }
+.checklist li { color: var(--muted); }
+.checklist li.done { color: var(--ok); }
+.checklist li.done::before { content: "✓ "; }
+.checklist li::before { content: "○ "; }
+/* Accent colour swatches. */
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.swatch {
+  width: 32px; height: 32px; border-radius: 50%; border: 2px solid transparent;
+  cursor: pointer; padding: 0;
+}
+.swatch.selected { border-color: var(--text); }
+/* Honeypot: hidden from humans, visible to bots that fill everything. */
+.honeypot { position: absolute; left: -9999px; top: -9999px; height: 1px; overflow: hidden; }
+.honeypot input { height: 1px; }
+.humanbox {
+  border: 1px dashed var(--border-strong); border-radius: 8px;
+  padding: 12px; margin: 10px 0;
+}
+.humanbox p { margin: 0 0 8px; font-size: 14px; }

@@ -23,6 +23,21 @@ decrypt it. Server-encrypted files are decrypted by the server as
 in v1.1.0.
 
 Upload: multipart file + file password (form field ``password``).
+
+Upload rules (v2.2.0) — "FileVault" in full:
+  * EVERY file type is allowed. There is no extension or MIME
+    whitelist anywhere in the code — documents, images, video,
+    audio, archives, code, anything. The uploaded content type is
+    only stored as metadata, never checked.
+  * NO limit on how many files a user can upload. No per-user file
+    count cap or quota exists anywhere in the code.
+  * Per-file SIZE limit stays: 1 GB per file by default
+    (FILEVAULT_MAX_UPLOAD_MB, default 1024, configurable). It
+    protects the server's disk and is per file, not a total cap.
+  * Safety checks that are NOT type-based: empty files are
+    rejected, filenames are sanitised (no path traversal), and
+    blobs are stored by internal id (``{file_id}_v{n}.enc``),
+    never by the raw user filename.
 Download: POST /api/files/{file_id}/download {password} -> the
 original file bytes. A wrong password (or a tampered blob) fails
 with 400 — the GCM tag does not verify.
@@ -82,23 +97,23 @@ def _current_blob(file_id: str, db: Session):
     return meta, version, _blob_path(version.blob_name)
 
 
-@router.post("/upload", status_code=status.HTTP_201_CREATED)
-async def upload_file(
-    file: UploadFile = File(...),
-    password: str = Form(...),
-    label: str = Form(""),
-    category: str = Form(""),
-    notes: str = Form(""),
-    client_encrypted: bool = Form(False),
-    current: dict = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
+async def _store_file(data: bytes, filename: str, password: str,
+                    label: str, category: str, notes: str,
+                    client_encrypted: bool, username: str,
+                    db: Session,
+                    content_type: str = "application/octet-stream") -> dict:
+    """Validate + store ONE file. Shared by /upload and /upload-many.
+
+    Same rules for every file, whatever the endpoint: empty files
+    are rejected, files over the per-file limit (1 GB by default)
+    are rejected, ANY file type is allowed, and there is no cap on
+    how many files a user may upload.
+    """
     if len(password) < 8:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="File password must be at least 8 characters.",
         )
-    data = await file.read()
     if not data:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -109,8 +124,8 @@ async def upload_file(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"File is larger than the {MAX_UPLOAD_MB} MB limit.",
         )
-    filename = _safe_filename(file.filename or "file")
-    existing = storage.find_by_filename(current["username"], filename, db)
+    filename = _safe_filename(filename or "file")
+    existing = storage.find_by_filename(username, filename, db)
     if existing is not None:
         # Enhancement 5: same name -> new version of the same file.
         file_id = existing.file_id
@@ -121,19 +136,15 @@ async def upload_file(
         version_no = 1
         is_new = True
     blob_name = f"{file_id}_v{version_no}.enc"
-    if client_encrypted:
-        # Already encrypted in the browser — store as-is.
-        blob = data
-    else:
-        blob = encrypt_file_bytes(data, password)
+    blob = data if client_encrypted else encrypt_file_bytes(data, password)
     _blob_path(blob_name).write_bytes(blob)
     if is_new:
         meta = storage.save_metadata({
             "file_id": file_id,
-            "owner": current["username"],
+            "owner": username,
             "filename": filename,
             "size": len(data),
-            "content_type": file.content_type or "application/octet-stream",
+            "content_type": content_type or "application/octet-stream",
             "label": label[:100],
             "category": category[:50],
             "notes": notes[:500],
@@ -153,12 +164,71 @@ async def upload_file(
     f.current_version = version_no
     db.commit()
     meta = storage.get_metadata(file_id, db)
-    storage.audit("upload", current["username"], file_id, filename, db=db)
-    await manager.broadcast(current["username"], {
+    storage.audit("upload", username, file_id, filename, db=db)
+    await manager.broadcast(username, {
         "action": "upload", "file_id": file_id, "filename": filename,
         "version": version_no,
     })
     return meta
+
+
+@router.post("/upload", status_code=status.HTTP_201_CREATED)
+async def upload_file(
+    file: UploadFile = File(...),
+    password: str = Form(...),
+    label: str = Form(""),
+    category: str = Form(""),
+    notes: str = Form(""),
+    client_encrypted: bool = Form(False),
+    current: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    data = await file.read()
+    return await _store_file(data, file.filename or "file", password,
+                             label, category, notes, client_encrypted,
+                             current["username"], db,
+                             file.content_type or
+                             "application/octet-stream")
+
+
+@router.post("/upload-many", status_code=status.HTTP_201_CREATED)
+async def upload_many_files(
+    files: list[UploadFile] = File(...),
+    password: str = Form(...),
+    label: str = Form(""),
+    category: str = Form(""),
+    notes: str = Form(""),
+    client_encrypted: bool = Form(False),
+    current: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Upload several files in ONE request (v2.2.0).
+
+    Same rules per file as /upload — any type, unlimited count,
+    1 GB per-file limit, empty files rejected. One bad file never
+    stops the others: every file gets its own result entry.
+    Returns {"uploaded": n, "failed": m, "results": [...]} where
+    each result is {filename, status: "ok"|"error", file_id?,
+    detail?}. The browser-encryption flag applies to the whole
+    batch; the frontend encrypts each file in the browser first
+    when the box is ticked.
+    """
+    results = []
+    for f in files:
+        data = await f.read()
+        try:
+            meta = await _store_file(
+                data, f.filename or "file", password, label, category,
+                notes, client_encrypted, current["username"], db,
+                f.content_type or "application/octet-stream")
+            results.append({"filename": meta["filename"],
+                            "file_id": meta["file_id"], "status": "ok"})
+        except HTTPException as exc:
+            results.append({"filename": f.filename or "file",
+                            "status": "error", "detail": exc.detail})
+    uploaded = sum(1 for r in results if r["status"] == "ok")
+    return {"uploaded": uploaded, "failed": len(results) - uploaded,
+            "results": results}
 
 
 @router.get("")

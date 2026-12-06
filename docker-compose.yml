@@ -1,8 +1,21 @@
-# FileVault — self-hosted with Docker + Caddy (v2.1.0)
+# FileVault — self-hosted with Docker + Caddy (v2.2.0)
 #
 #   1. cp .env.example .env   (edit it: set DOMAIN + FILEVAULT_JWT_SECRET)
 #   2. docker compose up -d --build
 #   3. Open https://<your-domain>
+#
+# Firewall (UFW) — only SSH, HTTP and HTTPS are ever reachable:
+#   sudo ufw allow 22/tcp    # SSH — keep this, or you lock yourself out
+#   sudo ufw allow 80/tcp    # HTTP (Caddy redirects to HTTPS)
+#   sudo ufw allow 443/tcp   # HTTPS
+#   sudo ufw default deny incoming
+#   sudo ufw default allow outgoing
+#   sudo ufw enable
+# Caddy is the only thing listening on 80/443; the backend port
+# (8000) is never exposed directly — it is only reachable inside
+# Docker via `expose: "8000"` below. The in-app firewall
+# (FILEVAULT_BLOCKED_IPS / FILEVAULT_ALLOWED_IPS) adds a second
+# layer — see DEPLOYMENT.md.
 #
 # Caddy gets a free HTTPS certificate automatically for your domain
 # (Let's Encrypt) and proxies to the backend. The backend's data
