@@ -1,4 +1,4 @@
-"""FileVault API — FastAPI entry point (v2.0.0).
+"""FileVault API — FastAPI entry point (v2.0.1).
 
 v2.0.0 completes every remaining enhancement:
   - Enhancement 2: SQLite database (SQLAlchemy) — users, files,
@@ -7,8 +7,6 @@ v2.0.0 completes every remaining enhancement:
   - Enhancement 4: TOTP two-factor auth + backup codes
   - Enhancement 5: file versioning
   - Enhancement 6: real-time sync over WebSocket (/ws)
-  - Enhancement 7: PWA installable on Android & iOS + Capacitor
-    wrapper config in mobile/ (no native store build claimed)
   - Client-side WebCrypto encryption option in the frontend
 
 Run:  uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
@@ -27,7 +25,7 @@ from app.core.security import get_user
 from app.core.sync import manager
 from app.routes import auth, files, shares
 
-VERSION = "2.0.0"
+VERSION = "2.0.1"
 
 app = FastAPI(
     title="FileVault API",
@@ -95,7 +93,7 @@ async def websocket_endpoint(ws: WebSocket, token: str = Query("")):
         manager.disconnect(username, ws)
 
 
-# Minimal PWA frontend (frontend/index.html etc.). Served last so
+# Web frontend (frontend/index.html etc.). Served last so
 # /api/* and /docs keep working.
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 if FRONTEND_DIR.exists():

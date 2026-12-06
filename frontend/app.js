@@ -1,4 +1,4 @@
-/* FileVault PWA v2.0.0 — talks to the FastAPI backend on the same origin.
+/* FileVault web app v2.0.1 — talks to the FastAPI backend on the same origin.
    Features: JWT login + TOTP 2FA, file versions, share links, live sync
    over WebSocket, and optional client-side WebCrypto encryption. */
 const $ = (id) => document.getElementById(id);
@@ -313,7 +313,4 @@ dz.addEventListener("drop", (e) => {
   e.preventDefault(); dz.classList.remove("over");
   if (e.dataTransfer.files.length) $("fileInput").files = e.dataTransfer.files;
 });
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
-}
 if (token && currentUser) showVault(); else showAuth();

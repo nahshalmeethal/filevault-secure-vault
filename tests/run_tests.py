@@ -1,10 +1,10 @@
-"""FileVault v2.0.0 end-to-end tests — runs the real API over HTTP.
+"""FileVault v2.0.1 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
   0. migration: v1.1.0 JSON data (users.json + metadata + audit.jsonl)
      is imported into SQLite by scripts/migrate_json_to_db.py
-  1. health (v2.0.0), auth, JWT, unauthenticated access rejected
+  1. health (v2.0.1), auth, JWT, unauthenticated access rejected
   2. upload / list / download round-trip, wrong password rejected,
      per-user isolation, secure delete, audit log via the API
   3. 2FA (Enhancement 4): setup, enable, login requires 2FA, code
@@ -18,7 +18,7 @@ checks, in order:
      as-is and returned untouched for the browser to decrypt
   7. real-time sync (Enhancement 6): WebSocket gets a file_changed
      event on upload
-  8. PWA: frontend + manifest + icons served
+  8. Website: frontend served
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -196,7 +196,7 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v2.0.0", s == 200 and body.get("version") == "2.0.0",
+        check("health v2.0.1", s == 200 and body.get("version") == "2.0.1",
               str(body))
 
         s, _ = req("GET", "/api/files")
@@ -358,21 +358,10 @@ def main():
               {"register", "login", "upload", "download", "share_create",
                "share_download", "restore"} <= set(actions), str(actions))
 
-        # --- PWA / mobile (Enhancement 7) ---
+        # --- Website frontend ---
         s, html = req("GET", "/")
         check("frontend served", s == 200 and b"FileVault" in html,
               f"status={s}")
-        s, _ = req("GET", "/manifest.webmanifest")
-        check("PWA manifest served", s == 200, f"status={s}")
-        s, icon = req("GET", "/icons/icon-192.png")
-        check("PWA icon served", s == 200 and len(icon) > 100,
-              f"status={s}")
-        cap = os.path.join(os.path.dirname(__file__), "..", "mobile",
-                           "capacitor.config.json")
-        check("Capacitor mobile wrapper config exists",
-              os.path.exists(cap) and
-              json.load(open(cap)).get("appId")
-              == "com.nahshalmeethal.filevault")
 
         # --- 2FA (Enhancement 4) ---
         import pyotp

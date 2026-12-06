@@ -1,13 +1,13 @@
 # 🔐 FileVault — Secure File Vault System
 
-> A secure file vault with FastAPI backend, AES-256-GCM encryption, JWT login, TOTP two-factor auth, password-protected share links, file versioning, live sync, and a mobile PWA for Android & iOS
+> A secure file vault with FastAPI backend, AES-256-GCM encryption, JWT login, TOTP two-factor auth, password-protected share links, file versioning and live sync — a website, nothing to install
 
-**Version: v2.0.0** · MIT License
+**Version: v2.0.1** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v2.0.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v2.0.1-brightgreen)](README.md)
 
 ---
 
@@ -21,8 +21,6 @@
 - [Installation Guide](#installation-guide)
 - [How It Works](#how-it-works)
 - [Usage Guide](#usage-guide)
-- [PWA Setup](#pwa-setup-android--ios)
-- [Mobile Apps](#mobile-apps)
 - [API Documentation](#api-documentation)
 - [Project Structure](#project-structure)
 - [Changelog](#changelog)
@@ -46,7 +44,7 @@ This project was built to show, in working code:
 - **Safe sharing** — password-protected links, no account needed
 - **File versioning** — old versions are kept, and can be restored
 - **Live sync** — changes appear in every open tab instantly
-- **Cross-platform use** — desktop, Android & iOS via PWA
+- **Website only** — runs in the browser, nothing to install
 
 ### Why FileVault?
 
@@ -60,7 +58,6 @@ In an era where data breaches are common, FileVault gives you:
 - ✅ **Tamper detection** — decryption fails if a file is changed
 - ✅ **Secure deletion** — deleted files are overwritten before removal
 - ✅ **Audit log** — every upload, download, share and delete is recorded
-- ✅ **Mobile-first** — install it like an app with PWA
 
 ---
 
@@ -88,15 +85,8 @@ In an era where data breaches are common, FileVault gives you:
 - 📤 **Drag & Drop Upload** — drop a file, set a file password, done
 - 🔍 **Real-time Search** — filter your files instantly
 - ⚡ **Live Sync** — uploads, deletes and restores appear instantly in every open tab (WebSocket)
-- 📱 **Responsive Design** — works on desktop, tablet and mobile
+- 📱 **Responsive Design** — works on desktop, tablet and in the browser
 - 📊 **File Management** — labels, categories and notes
-
-### Mobile & PWA
-
-- 📲 **Progressive Web App** — install it like a native app
-- 🌐 **Offline Support** — the app shell works offline (service worker)
-- 🏠 **Add to Home Screen** — Android & iOS
-- 📦 **Capacitor Wrapper** — `mobile/` is ready to build a real native Android/iOS app (see [Mobile Apps](#mobile-apps))
 
 ---
 
@@ -114,12 +104,10 @@ In an era where data breaches are common, FileVault gives you:
 
 ### Frontend
 
-- **HTML / CSS / JavaScript** — minimal PWA, served by the backend
+- **HTML / CSS / JavaScript** — web app, served by the backend
 - **WebCrypto API** — optional browser-side encryption (AES-GCM)
-- **Service Worker** — offline app shell
-- **Web Manifest** — installable on Android & iOS
 
-> **Note:** v2.0.0 ships a minimal working PWA frontend. A full React
+> **Note:** v2.0.1 ships a minimal working web frontend. A full React
 > frontend (as in the original plan) is a later step — see
 > [Future Enhancements](#future-enhancements).
 
@@ -138,7 +126,7 @@ In an era where data breaches are common, FileVault gives you:
 ┌────────────────────────────────────────────────┐
 │              USER DEVICE                        │
 │  ┌──────────────────────────────────────────┐  │
-│  │    PWA Frontend                          │  │
+│  │    Web Frontend                          │  │
 │  │  • Drag & Drop UI                        │  │
 │  │  • Login / Register + 2FA                │  │
 │  │  • Versions, Shares, Live Sync (WS)      │  │
@@ -292,7 +280,7 @@ Backend runs at: `http://127.0.0.1:8000`
 
 ### Step 3: Open the App
 
-Open `http://127.0.0.1:8000` in your browser — the PWA is served
+Open `http://127.0.0.1:8000` in your browser — the website is served
 by the backend itself. No separate frontend build step.
 
 API docs: `http://127.0.0.1:8000/docs`
@@ -305,7 +293,7 @@ python3 tests/run_tests.py
 
 This starts a test server, migrates sample v1.1.0 data, registers
 users, and tests auth, 2FA, versioning, sharing, client-side
-encryption, live sync and the PWA. All checks must pass (58 in v2.0.0).
+encryption and live sync. All checks must pass (55 in v2.0.1).
 
 ### Upgrading from v1.1.0
 
@@ -402,35 +390,6 @@ ones are kept.
 
 The app shows your last 10 audit entries (uploads, downloads,
 shares, restores, logins).
-
----
-
-## 📱 PWA Setup (Android & iOS)
-
-### Android (Chrome / Edge)
-
-1. Deploy to HTTPS (or open the local app)
-2. Tap **Install** when prompted
-3. The app appears on your home screen
-
-### iOS (Safari)
-
-1. Open the app in Safari
-2. Tap Share → **Add to Home Screen**
-3. The app icon appears
-
----
-
-## 📱 Mobile Apps
-
-**What is real:** the PWA above — installable on Android & iOS today.
-
-**What is not real (yet):** there is no native app on the Play Store
-or App Store. The `mobile/` folder holds a **Capacitor wrapper**
-(config + build docs) so a real native Android/iOS app can be built
-from this PWA without rewriting it. See `mobile/README.md` for the
-build steps. A native build still needs to be done and tested on a
-real device before any store listing.
 
 ---
 
@@ -531,7 +490,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v2.0.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v2.0.1) + WebSocket /ws
 │   │   ├── core/
 │   │   │   ├── config.py        # Settings, storage paths, JWT
 │   │   │   ├── crypto.py        # AES-256-GCM + secure delete
@@ -551,19 +510,11 @@ filevault-secure-vault/
 │   ├── storage/                 # Created at runtime (git-ignored)
 │   └── requirements.txt
 ├── frontend/
-│   ├── index.html               # PWA app (2FA, versions, shares, live)
+│   ├── index.html               # Web app (2FA, versions, shares, live)
 │   ├── app.js                   # Login, upload, WebCrypto, WebSocket
-│   ├── styles/app.css           # Dark theme
-│   ├── icons/icon-192.png       # PWA icons
-│   ├── icons/icon-512.png
-│   ├── manifest.webmanifest     # Installable PWA
-│   └── sw.js                    # Offline service worker
-├── mobile/
-│   ├── capacitor.config.json    # Capacitor wrapper (Android/iOS)
-│   ├── package.json
-│   └── README.md                # Native build steps
+│   └── styles/app.css           # Dark theme
 ├── tests/
-│   └── run_tests.py             # End-to-end API tests (58 checks)
+│   └── run_tests.py             # End-to-end API tests (55 checks)
 ├── LICENSE
 ├── .gitignore
 └── README.md
@@ -573,7 +524,14 @@ filevault-secure-vault/
 
 ## 📝 Changelog
 
-### v2.0.0 — 2026-12-07 (complete all remaining enhancements)
+### v2.0.1 (website only)
+
+- Removed the installable-app parts: the extra folder, the service
+  worker, the manifest and the app icons are all gone. FileVault
+  is a website only — it runs in the browser, nothing to install.
+- Tests: `tests/run_tests.py` now has **55 checks, all passing**.
+
+### v2.0.0 (complete all remaining enhancements)
 
 - **Enhancement 2 — Database integration:** SQLite + SQLAlchemy
   replaces the JSON files. Users, files, versions, shares and the
@@ -593,10 +551,6 @@ filevault-secure-vault/
 - **Enhancement 6 — Real-time sync:** WebSocket `/ws` broadcasts
   `file_changed` events to your open tabs; the frontend refreshes
   the list live.
-- **Enhancement 7 — Native mobile apps:** the PWA is installable on
-  Android & iOS today; `mobile/` adds a Capacitor wrapper config +
-  build docs. No Play Store / App Store app exists yet — that is
-  stated honestly here and in `mobile/README.md`.
 - **Client-side encryption (opt-in):** encrypt in the browser with
   WebCrypto before upload; the server stores and returns the blob
   untouched. Same AES-256-GCM layout as the server, so both sides
@@ -604,7 +558,7 @@ filevault-secure-vault/
 - **Tests:** `tests/run_tests.py` now has **58 checks, all passing**
   (was 19 in v1.1.0).
 
-### v1.1.0 — 2026-12-07 (Day 1 maintenance)
+### v1.1.0 (Day 1 maintenance)
 
 - **Completed the missing core** — the repo previously had only a
   README and a `main.py` that imported a routes module that did not
@@ -613,9 +567,8 @@ filevault-secure-vault/
   protected file routes, per-user file isolation.
 - **File encryption:** AES-256-GCM, PBKDF2 (200,000 iterations),
   per-file salt + nonce, secure deletion, audit log.
-- **Working PWA frontend:** login, drag & drop upload, search,
-  download, delete — served by the backend, installable on
-  Android & iOS.
+- **Working web frontend:** login, drag & drop upload, search,
+  download, delete — served by the backend, in the browser.
 - **Tests:** `tests/run_tests.py` — end-to-end API tests, all passing.
 - **README rewritten** in the FileVault style, accurate to v1.1.0.
 
@@ -634,10 +587,8 @@ filevault-secure-vault/
 - [x] Two-factor authentication — **done in v2.0.0**
 - [x] File versioning — **done in v2.0.0**
 - [x] Real-time sync — **done in v2.0.0**
-- [x] Native mobile apps — **PWA + Capacitor wrapper done in v2.0.0; real store builds still to do**
-- [ ] Full React frontend (replacing the minimal PWA)
-- [ ] Real native builds tested on devices + Play Store / App Store listings
-- [ ] Biometric unlock (fingerprint / Face ID) in the mobile app
+- [ ] Full React frontend (replacing the minimal web frontend)
+- [ ] Biometric unlock (fingerprint / Face ID) in the browser, with password fallback
 
 ---
 
