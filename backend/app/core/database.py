@@ -1,0 +1,135 @@
+"""Database layer — Enhancement 2 (SQLite + SQLAlchemy).
+
+Replaces the JSON file store from v1.1.0 (users.json + metadata/*.json).
+Tables:
+  users        — accounts (password hashes, TOTP state, backup codes)
+  files        — one row per logical file (current_version points at the
+                 latest FileVersion)
+  file_versions — one row per version of a file (Enhancement 5)
+  share_links  — password-protected share links (Enhancement 3)
+  audit_log    — audit trail (was audit.jsonl in v1.1.0)
+
+The database file lives at <storage>/filevault.db. Encrypted file blobs
+stay on disk under <storage>/files/ — only metadata lives in the DB.
+A migration script (backend/scripts/migrate_json_to_db.py) imports any
+existing v1.1.0 JSON data into these tables.
+"""
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+from sqlalchemy import (
+    Boolean, Column, DateTime, ForeignKey, Integer, String, Text,
+    create_engine,
+)
+from sqlalchemy.orm import declarative_base, relationship, sessionmaker
+
+from .config import STORAGE_DIR
+
+DATABASE_URL = f"sqlite:///{STORAGE_DIR / 'filevault.db'}"
+
+engine = create_engine(
+    DATABASE_URL, connect_args={"check_same_thread": False}
+)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+Base = declarative_base()
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+class User(Base):
+    __tablename__ = "users"
+    username = Column(String(64), primary_key=True)
+    password_hash = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=_now, nullable=False)
+    # 2FA (Enhancement 4)
+    totp_secret = Column(String(64), nullable=True)
+    totp_enabled = Column(Boolean, default=False, nullable=False)
+    backup_codes = Column(Text, nullable=True)  # JSON list of hashed codes
+
+    def backup_code_hashes(self) -> list:
+        if not self.backup_codes:
+            return []
+        try:
+            return json.loads(self.backup_codes)
+        except (json.JSONDecodeError, TypeError):
+            return []
+
+
+class File(Base):
+    __tablename__ = "files"
+    file_id = Column(String(32), primary_key=True)
+    owner = Column(String(64), ForeignKey("users.username"), nullable=False)
+    filename = Column(String(255), nullable=False)
+    size = Column(Integer, default=0, nullable=False)
+    content_type = Column(String(128), default="application/octet-stream")
+    label = Column(String(100), default="")
+    category = Column(String(50), default="")
+    notes = Column(String(500), default="")
+    client_encrypted = Column(Boolean, default=False, nullable=False)
+    current_version = Column(Integer, default=1, nullable=False)
+    created_at = Column(DateTime, default=_now, nullable=False)
+
+    versions = relationship(
+        "FileVersion", back_populates="file",
+        cascade="all, delete-orphan", order_by="FileVersion.version",
+    )
+
+
+class FileVersion(Base):
+    __tablename__ = "file_versions"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    file_id = Column(String(32), ForeignKey("files.file_id"), nullable=False)
+    version = Column(Integer, nullable=False)
+    blob_name = Column(String(64), nullable=False)  # file in storage/files/
+    size = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime, default=_now, nullable=False)
+
+    file = relationship("File", back_populates="versions")
+
+
+class ShareLink(Base):
+    __tablename__ = "share_links"
+    token = Column(String(32), primary_key=True)
+    file_id = Column(String(32), ForeignKey("files.file_id"), nullable=False)
+    owner = Column(String(64), ForeignKey("users.username"), nullable=False)
+    password_hash = Column(Text, nullable=False)  # PBKDF2, never plain
+    blob_name = Column(String(64), nullable=False)  # share blob in storage/files/
+    expires_at = Column(DateTime, nullable=True)
+    download_count = Column(Integer, default=0, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=_now, nullable=False)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    timestamp = Column(DateTime, default=_now, nullable=False)
+    action = Column(String(64), nullable=False)
+    user = Column(String(64), nullable=False)
+    file_id = Column(String(32), nullable=True)
+    detail = Column(String(500), default="")
+
+
+def init_db() -> None:
+    """Create all tables if they do not exist yet."""
+    STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    Base.metadata.create_all(bind=engine)
+
+
+def get_db():
+    """FastAPI dependency — one session per request."""
+    init_db()
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def db_session():
+    """Plain (non-FastAPI) session, for scripts and tests."""
+    init_db()
+    return SessionLocal()

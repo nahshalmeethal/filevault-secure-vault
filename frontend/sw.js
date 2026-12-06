@@ -1,7 +1,7 @@
 /* FileVault service worker — cache the app shell for offline use.
    Encrypted files themselves are never cached. */
-const CACHE = "filevault-v1";
-const SHELL = ["/", "/index.html", "/styles/app.css", "/app.js", "/manifest.webmanifest"];
+const CACHE = "filevault-v2";
+const SHELL = ["/", "/index.html", "/styles/app.css", "/app.js", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));

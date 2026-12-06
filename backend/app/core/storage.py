@@ -1,20 +1,29 @@
-"""Metadata and audit-log storage (JSON file store).
+"""Metadata, versions, shares and audit-log storage — database backed.
 
-File metadata lives in backend/storage/metadata/<file_id>.json and
-the audit trail in backend/storage/audit/audit.jsonl (one JSON object
-per line). Enhancement 2 will move this to a database; the function
-names are deliberately database-shaped so that swap is small.
+Enhancement 2: metadata, users and audit records live in SQLite
+(see core/database.py) instead of the v1.1.0 JSON files. Encrypted
+blobs still live on disk under storage/files/.
+
+Public helpers keep the v1.1.0 names (save_metadata, get_metadata,
+list_metadata, delete_metadata, audit) so the file routes change
+as little as possible, plus new helpers for versions, shares and
+audit listing.
 """
-import json
+import secrets
 import uuid
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import datetime
 
-from .config import AUDIT_DIR, METADATA_DIR
+from sqlalchemy.orm import Session
+
+from .config import FILES_DIR
+from .database import (
+    AuditLog, File, FileVersion, ShareLink, db_session, init_db,
+)
 
 SAFE_META_FIELDS = (
     "file_id", "owner", "filename", "size", "content_type",
-    "label", "category", "notes", "created_at",
+    "label", "category", "notes", "created_at", "current_version",
+    "client_encrypted",
 )
 
 
@@ -22,53 +31,210 @@ def new_file_id() -> str:
     return uuid.uuid4().hex[:16]
 
 
-def _meta_path(file_id: str) -> Path:
-    return METADATA_DIR / f"{file_id}.json"
+def new_share_token() -> str:
+    return secrets.token_hex(16)
 
 
-def save_metadata(meta: dict) -> dict:
-    _meta_path(meta["file_id"]).write_text(
-        json.dumps(meta, indent=2), encoding="utf-8"
-    )
-    return meta
+def _meta_dict(f: File) -> dict:
+    created = f.created_at
+    return {
+        "file_id": f.file_id,
+        "owner": f.owner,
+        "filename": f.filename,
+        "size": f.size,
+        "content_type": f.content_type,
+        "label": f.label,
+        "category": f.category,
+        "notes": f.notes,
+        "created_at": created.isoformat() if created else None,
+        "current_version": f.current_version,
+        "client_encrypted": bool(f.client_encrypted),
+    }
 
 
-def get_metadata(file_id: str) -> dict | None:
-    path = _meta_path(file_id)
-    if not path.exists():
-        return None
+# --- Files -------------------------------------------------------------
+
+def save_metadata(meta: dict, db: Session | None = None) -> dict:
+    """Create (or update) a File row from a metadata dict."""
+    close = False
+    if db is None:
+        db = db_session()
+        close = True
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return None
+        f = db.get(File, meta["file_id"])
+        if f is None:
+            f = File(file_id=meta["file_id"])
+            db.add(f)
+        for key in ("owner", "filename", "size", "content_type", "label",
+                    "category", "notes", "client_encrypted"):
+            if key in meta:
+                setattr(f, key, meta[key])
+        if meta.get("created_at"):
+            try:
+                f.created_at = datetime.fromisoformat(meta["created_at"])
+            except (ValueError, TypeError):
+                pass
+        db.commit()
+        db.refresh(f)
+        return _meta_dict(f)
+    finally:
+        if close:
+            db.close()
 
 
-def list_metadata(owner: str) -> list[dict]:
+def get_metadata(file_id: str, db: Session | None = None) -> dict | None:
+    close = False
+    if db is None:
+        db = db_session()
+        close = True
+    try:
+        f = db.get(File, file_id)
+        return _meta_dict(f) if f else None
+    finally:
+        if close:
+            db.close()
+
+
+def list_metadata(owner: str, db: Session | None = None) -> list[dict]:
+    close = False
+    if db is None:
+        db = db_session()
+        close = True
+    try:
+        rows = (
+            db.query(File).filter(File.owner == owner)
+            .order_by(File.created_at.desc()).all()
+        )
+        return [_meta_dict(f) for f in rows]
+    finally:
+        if close:
+            db.close()
+
+
+def find_by_filename(owner: str, filename: str,
+                     db: Session) -> File | None:
+    return (
+        db.query(File)
+        .filter(File.owner == owner, File.filename == filename)
+        .first()
+    )
+
+
+def delete_metadata(file_id: str, db: Session | None = None) -> None:
+    close = False
+    if db is None:
+        db = db_session()
+        close = True
+    try:
+        f = db.get(File, file_id)
+        if f is not None:
+            db.delete(f)
+            db.commit()
+    finally:
+        if close:
+            db.close()
+
+
+# --- Versions (Enhancement 5) ----------------------------------------
+
+def add_version(file_id: str, version: int, blob_name: str, size: int,
+                db: Session) -> dict:
+    v = FileVersion(file_id=file_id, version=version,
+                    blob_name=blob_name, size=size)
+    db.add(v)
+    db.commit()
+    db.refresh(v)
+    return {
+        "version": v.version, "size": v.size,
+        "created_at": v.created_at.isoformat() if v.created_at else None,
+    }
+
+
+def list_versions(file_id: str, db: Session) -> list[dict]:
+    rows = (
+        db.query(FileVersion).filter(FileVersion.file_id == file_id)
+        .order_by(FileVersion.version).all()
+    )
+    return [{
+        "version": v.version, "size": v.size,
+        "created_at": v.created_at.isoformat() if v.created_at else None,
+    } for v in rows]
+
+
+def get_version(file_id: str, version: int, db: Session) -> FileVersion | None:
+    return (
+        db.query(FileVersion)
+        .filter(FileVersion.file_id == file_id,
+                FileVersion.version == version).first()
+    )
+
+
+def blob_path_for(file_id: str, version: int, db: Session) -> str | None:
+    v = get_version(file_id, version, db)
+    return str(FILES_DIR / v.blob_name) if v else None
+
+
+# --- Shares (Enhancement 3) ------------------------------------------
+
+def save_share(share: ShareLink, db: Session) -> ShareLink:
+    db.add(share)
+    db.commit()
+    db.refresh(share)
+    return share
+
+
+def get_share(token: str, db: Session) -> ShareLink | None:
+    return db.get(ShareLink, token)
+
+
+def list_shares(owner: str, db: Session) -> list[dict]:
+    rows = (
+        db.query(ShareLink).filter(ShareLink.owner == owner)
+        .order_by(ShareLink.created_at.desc()).all()
+    )
     out = []
-    for path in sorted(METADATA_DIR.glob("*.json")):
-        try:
-            meta = json.loads(path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            continue
-        if meta.get("owner") == owner:
-            out.append({k: meta.get(k) for k in SAFE_META_FIELDS})
-    out.sort(key=lambda m: m.get("created_at", ""), reverse=True)
+    for s in rows:
+        out.append({
+            "token": s.token,
+            "file_id": s.file_id,
+            "expires_at": s.expires_at.isoformat() if s.expires_at else None,
+            "download_count": s.download_count,
+            "is_active": bool(s.is_active),
+            "created_at": s.created_at.isoformat() if s.created_at else None,
+            "url": f"/s/{s.token}",
+        })
     return out
 
 
-def delete_metadata(file_id: str) -> None:
-    _meta_path(file_id).unlink(missing_ok=True)
-
+# --- Audit log ---------------------------------------------------------
 
 def audit(action: str, username: str, file_id: str | None = None,
-          detail: str = "") -> None:
-    """Append one audit record (upload / download / delete / login)."""
-    record = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "action": action,
-        "user": username,
-        "file_id": file_id,
-        "detail": detail,
-    }
-    with open(AUDIT_DIR / "audit.jsonl", "a", encoding="utf-8") as f:
-        f.write(json.dumps(record) + "\n")
+          detail: str = "", db: Session | None = None) -> None:
+    """Append one audit record (upload / download / delete / login ...)."""
+    close = False
+    if db is None:
+        db = db_session()
+        close = True
+    try:
+        db.add(AuditLog(action=action, user=username,
+                        file_id=file_id, detail=detail))
+        db.commit()
+    finally:
+        if close:
+            db.close()
+
+
+def list_audit(username: str, db: Session, limit: int = 100) -> list[dict]:
+    rows = (
+        db.query(AuditLog).filter(AuditLog.user == username)
+        .order_by(AuditLog.id.desc()).limit(limit).all()
+    )
+    return [{
+        "timestamp": r.timestamp.isoformat() if r.timestamp else None,
+        "action": r.action, "user": r.user,
+        "file_id": r.file_id, "detail": r.detail,
+    } for r in rows]
+
+
+# Make sure tables exist on import (safe for scripts too).
+init_db()
