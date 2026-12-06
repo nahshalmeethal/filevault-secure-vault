@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0f">
+<title>FileVault — Secure File Vault</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/styles/app.css">
+</head>
+<body>
+<header class="top">
+  <h1>🔐 FileVault</h1>
+  <p class="tag">AES-256-GCM encrypted file vault — your files, your password.</p>
+  <div id="userbar" class="userbar hidden">
+    <span id="whoami"></span>
+    <button id="logoutBtn" type="button">Log out</button>
+  </div>
+</header>
+
+<main>
+  <section id="authCard" class="card">
+    <h2>Sign in</h2>
+    <p class="muted">Create an account, or log in. Your account password is
+    hashed with PBKDF2 — it is never stored in plain text.</p>
+    <label>Username <input id="username" autocomplete="username" placeholder="nahshal"></label>
+    <label>Password <input id="password" type="password" autocomplete="current-password" placeholder="at least 8 characters"></label>
+    <p id="authError" class="error"></p>
+    <div class="row">
+      <button id="loginBtn" type="button">Log in</button>
+      <button id="registerBtn" type="button" class="ghost">Register</button>
+    </div>
+  </section>
+
+  <section id="vaultCard" class="card hidden">
+    <h2>📤 Upload a file</h2>
+    <p class="muted">The file is encrypted (AES-256-GCM) before it is stored.
+    Remember the <strong>file password</strong> — without it the file cannot
+    be decrypted, by anyone.</p>
+    <div id="dropzone" class="dropzone">Drag &amp; drop a file here, or
+      <input id="fileInput" type="file">
+    </div>
+    <label>File password <input id="filePassword" type="password" placeholder="at least 8 characters"></label>
+    <label>Label <input id="label" placeholder="e.g. Passport scan"></label>
+    <label>Category <input id="category" placeholder="e.g. Personal"></label>
+    <label>Notes <input id="notes" placeholder="optional"></label>
+    <p id="uploadError" class="error"></p>
+    <button id="uploadBtn" type="button">🔒 Encrypt &amp; Upload</button>
+
+    <h2>📁 Your files</h2>
+    <input id="search" type="search" placeholder="🔍 Search by name…">
+    <p id="listError" class="error"></p>
+    <ul id="fileList" class="filelist"></ul>
+  </section>
+</main>
+
+<footer class="muted">FileVault v1.1.0 — MIT · AES-256-GCM · PBKDF2 · JWT</footer>
+<script src="/app.js"></script>
+</body>
+</html>
