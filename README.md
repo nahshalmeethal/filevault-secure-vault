@@ -20,17 +20,19 @@ Live site: [https://vault.is-a.dev](https://vault.is-a.dev)
 - [Technology Stack](#technology-stack)
 - [Architecture](#architecture)
 - [Security Design](#security-design)
-- [Customization](#-customization)
+- [Customization](#customization)
 - [Installation Guide](#installation-guide)
 - [How It Works](#how-it-works)
 - [Usage Guide](#usage-guide)
 - [API Documentation](#api-documentation)
-- [Security](#-security)
+- [Security](#security)
 - [Project Structure](#project-structure)
 - [Changelog](#changelog)
 - [Future Enhancements](#future-enhancements)
 
 ---
+
+<a id="about-the-project"></a>
 
 ## 🎯 About The Project
 
@@ -64,6 +66,8 @@ In an era where data breaches are common, FileVault gives you:
 - ✅ **Audit log** — every upload, download, share and delete is recorded
 
 ---
+
+<a id="features"></a>
 
 ## ✨ Features
 
@@ -100,6 +104,8 @@ In an era where data breaches are common, FileVault gives you:
 
 ---
 
+<a id="technology-stack"></a>
+
 ## 🛠️ Technology Stack
 
 ### Backend
@@ -123,7 +129,7 @@ In an era where data breaches are common, FileVault gives you:
 > frontend (as in the original plan) is a later step — see
 > [Future Enhancements](#future-enhancements).
 
-### Security
+### Security Stack
 
 - **AES-256-GCM** — authenticated encryption
 - **PBKDF2-HMAC-SHA256** — key derivation (600,000 iterations for accounts)
@@ -131,6 +137,8 @@ In an era where data breaches are common, FileVault gives you:
 - **CORS** — locked to the local frontend by default
 
 ---
+
+<a id="architecture"></a>
 
 ## 🏗️ Architecture
 
@@ -167,6 +175,8 @@ In an era where data breaches are common, FileVault gives you:
 ```
 
 ---
+
+<a id="security-design"></a>
 
 ## 🔐 Security Design
 
@@ -347,6 +357,8 @@ Built in — no external service, no API key, no third party:
 
 ---
 
+<a id="installation-guide"></a>
+
 ## 📥 Installation Guide
 
 ### Prerequisites
@@ -423,6 +435,8 @@ skipped. The old JSON files are left untouched.
 
 ---
 
+<a id="how-it-works"></a>
+
 ## ⚙️ How It Works
 
 ### 1. Register & Log In
@@ -483,6 +497,8 @@ Delete → Overwrite every version blob with random bytes
 
 ---
 
+<a id="usage-guide"></a>
+
 ## 📖 Usage Guide
 
 ### Adding Files
@@ -535,6 +551,8 @@ In **Settings → Account**: upload a PNG, JPEG, GIF or WebP image
 (max 2 MB). It shows as a small round avatar in the top bar and in
 Settings, and stays after you log out and back in.
 
+<a id="customization"></a>
+
 ## 🎨 Customization
 
 Make FileVault yours — open the **Menu** and pick **Customize**, or
@@ -572,6 +590,8 @@ The app shows your last 10 audit entries (uploads, downloads,
 shares, restores, logins).
 
 ---
+
+<a id="api-documentation"></a>
 
 ## 📚 API Documentation
 
@@ -726,6 +746,8 @@ WebSocket /ws?token=<JWT>
 
 
 
+<a id="security"></a>
+
 ## 🛡️ Security
 
 - **Security headers** on every response, **rate limiting** on auth
@@ -747,6 +769,8 @@ WebSocket /ws?token=<JWT>
   volume.
 
 ---
+
+<a id="project-structure"></a>
 
 ## 📁 Project Structure
 
@@ -802,9 +826,13 @@ filevault-secure-vault/
 
 ---
 
+<a id="changelog"></a>
+
 ## 📝 Changelog
 
 ### v2.3.0 (minimal multi-page redesign + menu + Settings + one-way username change + profile photo)
+
+- Fixed Table of Contents links — every TOC entry now jumps to its section (the emoji in section headings was making GitHub generate different anchors, so explicit anchors were added).
 
 - **Minimal multi-page design** — the site opens on a plain login
   page (app name, username, password, Log in / Register, nothing
@@ -963,6 +991,8 @@ filevault-secure-vault/
 - Backend skeleton (`main.py`) only — routes and frontend were missing.
 
 ---
+
+<a id="future-enhancements"></a>
 
 ## 🚀 Future Enhancements
 
