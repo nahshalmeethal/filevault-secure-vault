@@ -25,8 +25,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import (
-    Boolean, Column, DateTime, ForeignKey, Integer, String, Text,
-    create_engine,
+    Boolean, Column, DateTime, ForeignKey, Integer, LargeBinary, String,
+    Text, create_engine,
 )
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
@@ -153,10 +153,55 @@ class AppearanceSettings(Base):
     updated_at = Column(DateTime, default=_now, nullable=False)
 
 
+class UsedUsername(Base):
+    """Every username ever used (v2.3.0) — the permanent lock.
+
+    A username can only ever be used ONCE. When an account is
+    created, its name is recorded here. When a username is changed,
+    the old name is recorded too, and it can never be used again —
+    not for a new registration, and not to change back to, by
+    anyone, including the person who gave it up. The check is
+    case-insensitive (names are stored lowercased, as everywhere).
+    """
+    __tablename__ = "used_usernames"
+    username = Column(String(64), primary_key=True)
+    used_at = Column(DateTime, default=_now, nullable=False)
+
+
+class UserAvatar(Base):
+    """Profile photo (v2.3.0) — one small image per user.
+
+    Stored in the database (not on disk) so it travels with the
+    account. Max 2 MB, image files only — enforced in
+    routes/settings.py. A separate table so existing databases gain
+    it automatically via create_all — no migration needed.
+    """
+    __tablename__ = "user_avatars"
+    username = Column(String(64), ForeignKey("users.username"),
+                      primary_key=True)
+    content_type = Column(String(64), nullable=False)
+    data = Column(LargeBinary, nullable=False)
+    updated_at = Column(DateTime, default=_now, nullable=False)
+
+
 def init_db() -> None:
     """Create all tables if they do not exist yet."""
     STORAGE_DIR.mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(bind=engine)
+    # Backfill the username lock (v2.3.0): every account that already
+    # exists has its current name recorded as used, so it can never
+    # be taken by anyone else. Idempotent — runs on every startup.
+    try:
+        db = SessionLocal()
+        try:
+            for (name,) in db.query(User.username).all():
+                if db.get(UsedUsername, name) is None:
+                    db.add(UsedUsername(username=name))
+            db.commit()
+        finally:
+            db.close()
+    except Exception:
+        pass  # the lock is enforced at register/change time too
 
 
 def get_db():

@@ -1,14 +1,15 @@
-/* FileVault — theme driven by CSS variables (v2.2.0).
-   The Customize panel changes --accent, --bg, --surface etc. live,
-   and the theme (dark / light / system) picks which set applies.
-   Defaults = the black/minimal FileVault look, unchanged. */
+/* FileVault v2.3.0 — minimal redesign.
+   Big bold type is the design. Numbered sections, lots of empty
+   space, one accent, thin borders. No gradients, no shadows,
+   no decoration for its own sake. Dark by default; the Customize
+   panel (Settings) can change theme, accent and app name. */
 :root {
   --accent: #5b8cff;
   --bg: #0b0b0f;
-  --surface: #14141c;
-  --surface-2: #0b0b0f;
+  --surface: #0b0b0f;
+  --surface-2: #14141c;
   --border: #262633;
-  --border-strong: #333344;
+  --border-strong: #3a3a4d;
   --text: #f2f2f2;
   --muted: #9a9aad;
   --danger: #ff7a7a;
@@ -16,14 +17,14 @@
   --ok: #7dff9a;
   --btn-bg: #f2f2f2;
   --btn-text: #0b0b0f;
-  --radius: 12px;
+  --radius: 6px;
   --pad: 20px;
-  --gap: 10px;
+  --gap: 12px;
 }
 :root[data-theme="light"] {
   --bg: #f4f4f7;
-  --surface: #ffffff;
-  --surface-2: #ececf1;
+  --surface: #f4f4f7;
+  --surface-2: #ffffff;
   --border: #dcdce4;
   --border-strong: #b9b9c9;
   --text: #14141c;
@@ -36,83 +37,153 @@
 :root[data-density="compact"] {
   --pad: 12px;
   --gap: 6px;
-  --radius: 8px;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
-.top { padding: 24px 16px 8px; text-align: center; }
-.top h1 { margin: 0; font-size: 28px; }
-.tag { color: var(--muted); margin: 6px 0 0; }
-main { max-width: 640px; margin: 0 auto; padding: 12px 16px 32px; }
-.card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--pad); margin-top: 16px;
+main { max-width: 720px; margin: 0 auto; padding: 0 20px 48px; }
+
+/* Numbered section label — small, plain, accent-coloured. */
+.num {
+  margin: 0 0 16px; color: var(--accent);
+  font-size: 13px; font-weight: 700; letter-spacing: 0.08em;
 }
-h2 { margin: 4px 0 12px; font-size: 19px; }
-h3 { margin: 14px 0 6px; font-size: 15px; }
-.muted { color: var(--muted); font-size: 14px; }
+.hidden { display: none; }
+.muted { color: var(--muted); font-size: 14px; line-height: 1.5; }
 .error { color: var(--danger); min-height: 1em; font-size: 14px; }
 .ok { color: var(--ok); font-size: 14px; }
-.hidden { display: none; }
-label { display: block; margin: var(--gap) 0; font-size: 14px; }
+
+/* --- Auth pages: one small centred card, big bold name. --- */
+.auth { max-width: 360px; margin: 18vh auto 0; }
+.auth h1 {
+  margin: 0 0 40px; font-size: 52px; line-height: 1;
+  font-weight: 800; letter-spacing: -0.03em;
+}
+.auth .muted { margin: 0 0 24px; }
+
+/* --- Dashboard: slim top bar, menu button in the corner. --- */
+.topbar {
+  display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center;
+  padding: 20px 0; border-bottom: 1px solid var(--border);
+}
+.brand { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.topright { display: flex; gap: 12px; align-items: center; margin-left: auto; }
+.livedot { color: var(--ok); font-size: 13px; }
+.livedot.off { color: var(--muted); }
+
+/* Round profile photo. */
+.avatar {
+  width: 32px; height: 32px; border-radius: 50%; object-fit: cover;
+  border: 1px solid var(--border-strong); display: block;
+}
+.avatar.big { width: 72px; height: 72px; }
+
+/* Menu: one button, options drop down below it. */
+.menu { position: relative; }
+.menu > button { width: auto; margin: 0; }
+.menudrop {
+  position: absolute; right: 0; top: calc(100% + 8px); min-width: 210px;
+  background: var(--surface-2); border: 1px solid var(--border-strong);
+  border-radius: var(--radius); padding: 6px; z-index: 10;
+}
+.menudrop button {
+  display: block; width: 100%; margin: 0; padding: 10px 12px;
+  background: transparent; color: var(--text); border: none;
+  text-align: left; font-weight: 600;
+}
+.menudrop button:hover { color: var(--accent); }
+
+/* Account section in Settings. */
+.account { display: flex; gap: 20px; align-items: flex-start; }
+.account label { margin-bottom: 8px; }
+
+/* --- Panels: one at a time, generous space between sections. --- */
+.dash { padding-top: 40px; }
+.panel h2 {
+  margin: 0 0 32px; font-size: 40px; line-height: 1.05;
+  font-weight: 800; letter-spacing: -0.03em;
+}
+.panel h3 {
+  margin: 56px 0 12px; font-size: 18px; font-weight: 700;
+}
+.panelhead {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 16px;
+}
+.panelhead .ghost { width: auto; flex-shrink: 0; }
+
+/* --- Forms: thin borders, plain inputs. --- */
+label { display: block; margin: 0 0 16px; font-size: 14px; }
+label.checkline { display: flex; gap: 8px; align-items: center; }
 input, button, select {
-  width: 100%; padding: 10px 12px; border-radius: 8px;
+  width: 100%; padding: 11px 12px; border-radius: var(--radius);
   border: 1px solid var(--border-strong); background: var(--surface-2);
   color: var(--text); font-size: 15px;
 }
-input:focus, select:focus { outline: 2px solid var(--accent); }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 button {
   background: var(--btn-bg); color: var(--btn-text); border: none;
   font-weight: 700; cursor: pointer; margin-top: 8px;
 }
-button.ghost { background: transparent; color: var(--text); border: 1px solid var(--border-strong); }
-button.accent { background: var(--accent); color: #fff; }
+button.ghost {
+  background: transparent; color: var(--text);
+  border: 1px solid var(--border-strong); font-weight: 600;
+}
 .row { display: flex; gap: 10px; }
 .row button { flex: 1; }
+input.check { width: auto; margin: 0; }
+input[type="color"] { padding: 2px; height: 42px; cursor: pointer; }
+.qr { max-width: 200px; background: #fff; padding: 8px; border-radius: var(--radius); }
+code { background: var(--surface-2); padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+
+/* --- Drop zone: one calm dashed box. --- */
 .dropzone {
-  border: 2px dashed var(--border-strong); border-radius: 10px; padding: 24px;
-  text-align: center; color: var(--muted); margin: 10px 0;
+  border: 1px dashed var(--border-strong); border-radius: var(--radius);
+  padding: 56px 20px; text-align: center; color: var(--muted);
+  margin: 0 0 16px; font-size: 15px; cursor: pointer;
 }
 .dropzone.over { border-color: var(--accent); color: var(--text); }
-.filelist { list-style: none; padding: 0; }
+.dropzone input { display: none; }
+
+/* --- File lists: name on its own line, meta below, plain buttons. --- */
+.filelist { list-style: none; padding: 0; margin: 0; }
 .filelist li {
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-  border-top: 1px solid var(--border); padding: 10px 0; font-size: 14px;
+  border-top: 1px solid var(--border); padding: 14px 0; font-size: 14px;
 }
 .filelist .name { flex: 1 1 100%; font-weight: 600; }
 .filelist .meta { color: var(--muted); font-size: 13px; }
 .filelist button { width: auto; padding: 6px 10px; font-size: 13px; margin: 0; }
 .filelist button.danger { background: var(--danger-bg); color: var(--danger); }
-.userbar { display: flex; gap: 12px; justify-content: center; align-items: center; margin-top: 10px; }
-.userbar button { width: auto; padding: 6px 12px; }
-footer { text-align: center; padding: 16px; }
-input.check { width: auto; margin-right: 6px; }
-input[type="color"] { padding: 2px; height: 42px; cursor: pointer; }
-.qr { max-width: 200px; background: #fff; padding: 8px; border-radius: 8px; }
-.livedot { color: var(--ok); font-size: 13px; }
-code { background: var(--border); padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+
+footer { text-align: center; padding: 16px; font-size: 13px; }
+
 /* Password / username checklists — tick off live as you type. */
-.checklist { list-style: none; padding: 0; margin: 6px 0; font-size: 13px; }
+.checklist { list-style: none; padding: 0; margin: 0 0 16px; font-size: 13px; }
 .checklist li { color: var(--muted); }
 .checklist li.done { color: var(--ok); }
 .checklist li.done::before { content: "✓ "; }
 .checklist li::before { content: "○ "; }
+
 /* Accent colour swatches. */
-.swatches { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 16px; }
 .swatch {
   width: 32px; height: 32px; border-radius: 50%; border: 2px solid transparent;
   cursor: pointer; padding: 0;
 }
 .swatch.selected { border-color: var(--text); }
+
 /* Honeypot: hidden from humans, visible to bots that fill everything. */
 .honeypot { position: absolute; left: -9999px; top: -9999px; height: 1px; overflow: hidden; }
 .honeypot input { height: 1px; }
+
+/* "Are you human?" box. */
 .humanbox {
-  border: 1px dashed var(--border-strong); border-radius: 8px;
-  padding: 12px; margin: 10px 0;
+  border: 1px solid var(--border-strong); border-radius: var(--radius);
+  padding: 16px; margin: 0 0 16px;
 }
-.humanbox p { margin: 0 0 8px; font-size: 14px; }
+.humanbox p { margin: 0 0 12px; font-size: 14px; }
+.humanbox label { margin-bottom: 0; }

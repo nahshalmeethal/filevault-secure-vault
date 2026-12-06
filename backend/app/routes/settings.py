@@ -1,10 +1,15 @@
-"""Appearance settings (v2.2.0) — the website is fully customizable.
+"""Appearance settings (v2.2.0) + profile photo (v2.3.0).
 
 GET /api/settings/appearance  (JWT) -> the user's saved look, or the
                                  defaults when nothing is saved yet
 PUT /api/settings/appearance  (JWT) -> save a look; only validated
                                  values are stored, anything else is
                                  rejected with a clear message
+POST /api/settings/avatar     (JWT) -> upload a profile photo
+                                 (multipart "avatar", image only,
+                                 max 2 MB); stored per user
+GET  /api/settings/avatar     (JWT) -> the user's photo bytes, or 404
+                                 when none is set
 
 Settings:
   theme            "dark" | "light" | "system"   (default "dark")
@@ -20,12 +25,13 @@ also keeps a localStorage copy so the look applies before login.
 import json
 import re
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, \
+    UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..core import security
-from ..core.database import AppearanceSettings, get_db
+from ..core.database import AppearanceSettings, UserAvatar, get_db
 
 router = APIRouter()
 
@@ -108,3 +114,70 @@ def put_appearance(body: AppearanceRequest,
         row.settings = json.dumps(saved)
     db.commit()
     return saved
+
+
+# --- Profile photo (v2.3.0) -------------------------------------------
+MAX_AVATAR_BYTES = 2 * 1024 * 1024  # 2 MB
+_AVATAR_TYPES = {
+    "image/png": b"\x89PNG",
+    "image/jpeg": b"\xff\xd8\xff",
+    "image/gif": b"GIF8",
+    "image/webp": b"RIFF",
+}
+
+
+def _check_avatar(data: bytes, content_type: str) -> str:
+    """Accept an image only: right type AND matching magic bytes."""
+    ctype = (content_type or "").split(";")[0].strip().lower()
+    magic = _AVATAR_TYPES.get(ctype)
+    if magic is None or not data.startswith(magic):
+        raise ValueError(
+            "Avatar must be a PNG, JPEG, GIF or WebP image.")
+    if ctype == "image/webp" and data[8:12] != b"WEBP":
+        raise ValueError(
+            "Avatar must be a PNG, JPEG, GIF or WebP image.")
+    return ctype
+
+
+@router.post("/avatar")
+async def upload_avatar(
+        avatar: UploadFile = File(...),
+        current: dict = Depends(security.get_current_user),
+        db: Session = Depends(get_db)):
+    """Upload a profile photo — image only, max 2 MB.
+
+    Stored per user in the database, replacing any previous photo.
+    Returns the saved size and type; the photo is shown as a small
+    round avatar in the top bar and in Settings.
+    """
+    data = await avatar.read()
+    if len(data) > MAX_AVATAR_BYTES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Avatar must be 2 MB or less.")
+    try:
+        ctype = _check_avatar(data, avatar.content_type or "")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=str(exc)) from exc
+    row = db.get(UserAvatar, current["username"])
+    if row is None:
+        row = UserAvatar(username=current["username"],
+                         content_type=ctype, data=data)
+        db.add(row)
+    else:
+        row.content_type = ctype
+        row.data = data
+    db.commit()
+    return {"detail": "Avatar saved.", "content_type": ctype,
+            "size": len(data)}
+
+
+@router.get("/avatar")
+def get_avatar(current: dict = Depends(security.get_current_user),
+               db: Session = Depends(get_db)):
+    """Fetch the user's profile photo bytes (404 when none is set)."""
+    row = db.get(UserAvatar, current["username"])
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="No avatar set.")
+    return Response(content=row.data, media_type=row.content_type)

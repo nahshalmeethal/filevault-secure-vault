@@ -31,7 +31,10 @@ from .config import (
     JWT_SECRET,
     USER_PBKDF2_ITERATIONS,
 )
-from .database import User, get_db
+from .database import (
+    AppearanceSettings, AuditLog, File, ShareLink, User, UserAvatar,
+    UsedUsername, get_db,
+)
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -100,6 +103,23 @@ def validate_password_strength(password: str) -> None:
             "(! @ # $ % ^ & * _ - + =).")
 
 
+def record_username(username: str, db: Session) -> None:
+    """Permanently record a username as used (v2.3.0 lock).
+
+    Idempotent — recording the same name twice is a no-op.
+    """
+    name = (username or "").strip().lower()
+    if name and db.get(UsedUsername, name) is None:
+        db.add(UsedUsername(username=name))
+
+
+def is_username_used(username: str, db: Session) -> bool:
+    """True if the name was ever used — by a live account or a
+    renamed-away one. A used name is locked forever."""
+    name = (username or "").strip().lower()
+    return bool(name) and db.get(UsedUsername, name) is not None
+
+
 def username_available(username: str, db: Session) -> dict:
     """For GET /api/auth/username-available — live check while typing."""
     try:
@@ -107,7 +127,7 @@ def username_available(username: str, db: Session) -> dict:
     except ValueError as exc:
         return {"username": (username or "").strip(),
                 "available": False, "reason": str(exc)}
-    taken = get_user(name, db) is not None
+    taken = get_user(name, db) is not None or is_username_used(name, db)
     return {"username": name, "available": not taken,
             "reason": "Username is already taken." if taken else None}
 
@@ -116,16 +136,58 @@ def create_user(username: str, password: str, db: Session) -> dict:
     """Register a user. Raises ValueError if the name is taken/weak."""
     username = validate_username(username)
     validate_password_strength(password)
-    if get_user(username, db) is not None:
+    if get_user(username, db) is not None or is_username_used(username, db):
         raise ValueError("Username is already taken.")
     user = User(username=username,
                 password_hash=hash_user_password(password))
     db.add(user)
+    record_username(username, db)  # the name is now locked forever
     db.commit()
     db.refresh(user)
     return {"username": username,
             "created_at": user.created_at.isoformat()
             if user.created_at else None}
+
+
+def change_username(old_username: str, new_username: str,
+                    password: str, db: Session) -> str:
+    """Change a username — one way only (v2.3.0).
+
+    Requires the account password (re-check). The new name must be
+    free AND never used before. The old name is recorded in the
+    permanent lock: it can never be used again by anyone, including
+    the person who gave it up — there is no way back.
+
+    Everything that points at the old name moves with it: files,
+    share links, audit log, appearance settings and the avatar.
+    Returns the new username.
+    """
+    user = get_user(old_username, db)
+    if user is None or not verify_user_password(password,
+                                                user.password_hash):
+        raise ValueError("Current password is incorrect.")
+    new = validate_username(new_username)
+    old = user.username
+    if new == old:
+        raise ValueError("That is already your username.")
+    if get_user(new, db) is not None or is_username_used(new, db):
+        raise ValueError(
+            "Username is already taken — and it can never be used again.")
+    # Move every row that references the old name first, then the
+    # account itself (username is the primary key everywhere).
+    db.query(File).filter(File.owner == old).update({"owner": new})
+    db.query(ShareLink).filter(ShareLink.owner == old).update(
+        {"owner": new})
+    db.query(AuditLog).filter(AuditLog.user == old).update({"user": new})
+    db.query(AppearanceSettings).filter(
+        AppearanceSettings.username == old).update({"username": new})
+    db.query(UserAvatar).filter(UserAvatar.username == old).update(
+        {"username": new})
+    user.username = new
+    record_username(old, db)  # lock the old name forever
+    record_username(new, db)
+    db.commit()
+    return new
 
 
 def change_password(username: str, current_password: str,

@@ -32,6 +32,17 @@ no external service or API key):
   * FILEVAULT_HUMAN_CHECK=off skips it. A reCAPTCHA / hCaptcha /
     Turnstile swap-in is documented in humancheck.py — not wired in.
 
+v2.3.0 — username change (one way only):
+  * POST /api/auth/change-username {new_username, password} ->
+    {username, access_token}. Needs the account password.
+    The new name must be free AND never used before; the old name
+    is locked forever — it can never be used again by anyone,
+    including the person who gave it up. Files, shares, audit log,
+    appearance and avatar move to the new name. A fresh JWT is
+    returned because the old token names the old username.
+  * GET /api/auth/username-available now also rejects names that
+    were used before and given up, not just live accounts.
+
 POST /api/auth/register            {username, password} -> 201
 POST /api/auth/login               {username, password} -> JWT, or
                                    {requires_2fa, challenge_token}
@@ -110,6 +121,11 @@ class TwoFactorEnableRequest(BaseModel):
 class TwoFactorDisableRequest(BaseModel):
     password: str | None = None
     code: str | None = None
+
+
+class ChangeUsernameRequest(BaseModel):
+    new_username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -257,6 +273,30 @@ def me(current: dict = Depends(security.get_current_user),
         else None,
         "totp_enabled": bool(user and user.totp_enabled),
     }
+
+
+@router.post("/change-username")
+def change_username_route(body: ChangeUsernameRequest,
+                          current: dict = Depends(security.get_current_user),
+                          db: Session = Depends(get_db)):
+    """Change a username — one way only (v2.3.0).
+
+    Needs the account password. The old name is locked forever:
+    it can never be used again, by anyone, including the person
+    who gave it up. Returns the new name plus a fresh JWT, because
+    the old token names the old username.
+    """
+    try:
+        new_name = security.change_username(current["username"],
+                                            body.new_username,
+                                            body.password, db)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=str(exc)) from exc
+    audit("username_change", new_name, db=db)
+    return {"username": new_name,
+            "access_token": security.create_access_token(new_name),
+            "token_type": "bearer"}
 
 
 @router.post("/change-password")

@@ -2,12 +2,14 @@
 
 > A secure file vault with FastAPI backend, AES-256-GCM encryption, JWT login, TOTP two-factor auth, password-protected share links, file versioning and live sync — a website, nothing to install
 
-**Version: v2.2.0** · MIT License
+Live site: [https://vault.is-a.dev](https://vault.is-a.dev)
+
+**Version: v2.3.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v2.2.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v2.3.0-brightgreen)](README.md)
 
 ---
 
@@ -85,6 +87,10 @@ In an era where data breaches are common, FileVault gives you:
 
 ### User Experience
 
+- 🖥️ **Minimal multi-page design** — the site opens on a plain login page (username, password, nothing else); register is its own page; the dashboard has numbered sections (01 Upload, 02 Recently added, 03 All files, 04 Settings). Big bold type, lots of empty space, one accent, dark by default
+- ☰ **Menu** — one button in the top corner opens Customize, Recently added files, All files, Upload, Settings and Log out; the main screen stays clean
+- 👤 **Profile photo** — upload an image (PNG, JPEG, GIF or WebP, max 2 MB), shown as a small round avatar in the top bar and in Settings
+- ✏️ **Change username** — allowed, but one way only: the old username is locked forever and can never be used again by anyone, including you
 - 🎨 **Fully customizable** — dark / light / system theme, accent colour, app name, welcome message, layout density — saved to your account
 - 📤 **Multi-file Drag & Drop Upload** — pick or drop many files at once (any type, no count limit), one "Upload all", per-file done/failed
 - 🔍 **Real-time Search** — filter your files instantly
@@ -111,7 +117,9 @@ In an era where data breaches are common, FileVault gives you:
 - **HTML / CSS / JavaScript** — web app, served by the backend
 - **WebCrypto API** — optional browser-side encryption (AES-GCM)
 
-> **Note:** v2.2.0 ships a minimal working web frontend. A full React
+> **Note:** v2.3.0 ships a minimal multi-page web frontend —
+> login page, register page, dashboard with a menu and numbered
+> sections, all in a dark minimal style. A full React
 > frontend (as in the original plan) is a later step — see
 > [Future Enhancements](#future-enhancements).
 
@@ -223,7 +231,7 @@ share password — never your file password, and never an account.
 ### Two-Factor Auth — Optional, Off by Default (v2.2.0)
 
 2FA is **never forced**. A new account has it off, and login works
-with just a password. Turn it on in the Security panel only if you
+with just a password. Turn it on in Settings → Security only if you
 want it: scan the QR code, enter a code, save the 8 one-time backup
 codes. With 2FA on, login is two steps — password first (the server
 returns a 5-minute challenge token), then your authenticator code
@@ -312,7 +320,7 @@ Built in — no external service, no API key, no third party:
   filenames are sanitised (no path traversal), and blobs are stored
   by internal id, never by the raw user filename.
 
-### Honest Limits (v2.2.0)
+### Honest Limits
 
 - Client-side (browser) encryption is now the default, but the file
   password still has to be typed in the browser either way.
@@ -397,7 +405,7 @@ python3 tests/run_tests.py
 
 This starts a test server, migrates sample v1.1.0 data, registers
 users, and tests auth, 2FA, versioning, sharing, client-side
-encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.2.0 count).
+encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.3.0 count — 128).
 
 ### Upgrading from v1.1.0
 
@@ -419,13 +427,19 @@ skipped. The old JSON files are left untouched.
 
 ### 1. Register & Log In
 
+The site opens on a plain login page — app name, username,
+password, Log in / Register, nothing else.
+
 ```
-Register → username (3–30 chars, unique) + strong password
-           (8+ chars, letter + number + special char) + the
-           "Are you human?" question
-Log in   → get a JWT token (valid 24 hours)
+Register → its own page: username (3–30 chars, unique) + strong
+           password (8+ chars, letter + number + special char) +
+           the "Are you human?" question → back to the login page
+Log in   → get a JWT token (valid 24 hours) → dashboard
 2FA on?  → password first (5-minute challenge token), then your
-           authenticator code (or a backup code)
+           authenticator code (or a backup code), on its own screen
+Dashboard → slim top bar with your photo + a Menu button:
+           Customize, Recently added files, All files, Upload,
+           Settings, Log out. Default view is the upload area.
 ```
 
 ### 2. File Upload
@@ -481,7 +495,7 @@ Delete → Overwrite every version blob with random bytes
    it applies to the whole batch
 5. Tick **"Encrypt in my browser first"** if you want client-side encryption
 6. Add a label, category and notes (optional)
-7. Click **Encrypt & Upload all** — each file reports done/failed
+7. Click **Upload all** — each file reports done/failed
    on its own
 
 Uploading a file with the same name adds a **new version** — the old
@@ -492,7 +506,7 @@ ones are kept. Each file may be up to 1 GB.
 Two-factor auth is **optional and off by default** — your account
 works fine without it. To turn it on:
 
-1. In the app, click **Turn on 2FA**
+1. In the app, open the **Menu → Settings → Security** and click **Turn on 2FA**
 2. Scan the QR code in your authenticator app (or type the secret in)
 3. Enter the 6-digit code to turn 2FA on
 4. **Save the 8 backup codes** — each works once, if you lose your phone
@@ -503,14 +517,28 @@ backup codes.
 
 ### Change Password
 
-In the Security panel: enter your current password and a new one.
+In **Settings → Account**: enter your current password and a new one.
 The new password must follow the same rules as registration (8+
 characters, a letter, a number, a special character) — the checklist
 ticks off live as you type.
 
+### Change Username
+
+In **Settings → Account**: enter a new username and your password,
+then confirm. Your username can be changed, but it **cannot be
+changed back** — your old username is locked forever and can never
+be used again by anyone, including you.
+
+### Profile Photo
+
+In **Settings → Account**: upload a PNG, JPEG, GIF or WebP image
+(max 2 MB). It shows as a small round avatar in the top bar and in
+Settings, and stays after you log out and back in.
+
 ## 🎨 Customization
 
-Make FileVault yours — the **Customize** panel in the app has:
+Make FileVault yours — open the **Menu** and pick **Customize**, or
+go to **Settings**. The panel has:
 
 - **Theme** — Dark, Light, or System (follows your device)
 - **Accent colour** — 6 presets plus a custom colour picker
@@ -528,7 +556,9 @@ current black/minimal one, so nothing changes if you touch nothing.
 
 ### Viewing Files
 
-- Browse your file list, search by name
+- **Menu → Recently added files** drops down the newest uploads;
+  closing it returns to the upload view
+- **Menu → All files** shows the full list; search by name
 - **Download** with your file password
 - **Versions** — see every version, download one, or restore it
 - **Share** — create a password link (72-hour expiry by default)
@@ -589,6 +619,14 @@ POST /api/auth/change-password
 Authorization: Bearer <JWT>
 {"current_password": "AlicePass123!", "new_password": "NewPass456!"}
 
+POST /api/auth/change-username
+Authorization: Bearer <JWT>
+{"new_username": "robert", "password": "AlicePass123!"}
+→ {"username": "robert", "access_token": "<fresh JWT>"}
+→ One way only: the old username is locked forever and can never
+  be used again by anyone, including you. The new name must be
+  free AND never used before.
+
 GET /api/auth/2fa/status      → {"totp_enabled": false}  (2FA is optional)
 POST /api/auth/2fa/setup      → {secret, provisioning_uri, qr_png_base64}
 POST /api/auth/2fa/enable     {"code": "123456"} → {backup_codes: [...]}
@@ -607,6 +645,16 @@ Content-Type: application/json
 {"theme": "light", "accent": "#22c55e", "app_name": "My Vault",
  "welcome_message": "My files, my rules.", "density": "compact"}
 → the saved look (invalid values get 400)
+
+POST /api/settings/avatar
+Authorization: <redacted>
+Content-Type: multipart/form-data
+avatar: <image file> (PNG, JPEG, GIF or WebP, max 2 MB)
+→ {"detail": "Avatar saved.", "content_type": "image/png", "size": 1234}
+
+GET /api/settings/avatar
+Authorization: <redacted>
+→ the photo bytes (404 when no photo is set)
 ```
 
 ### File Endpoints (all need `Authorization: Bearer <JWT>`)
@@ -706,7 +754,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v2.2.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v2.3.0) + WebSocket /ws
 │   │   ├── core/
 │   │   │   ├── config.py        # Settings, JWT, CORS, limits
 │   │   │   │                      (validates production config)
@@ -724,21 +772,25 @@ filevault-secure-vault/
 │   │   │   │                      shares, audit log
 │   │   │   └── sync.py          # WebSocket connection manager
 │   │   └── routes/
-│   │       ├── auth.py          # Register / login / 2FA / human check
+│   │       ├── auth.py          # Register / login / 2FA / human check /
+│   │       │                      change username
 │   │       ├── files.py         # Upload (+ upload-many) / list /
 │   │       │                      download / delete + versions + shares
-│   │       ├── settings.py      # Appearance settings (customization)
+│   │       ├── settings.py      # Appearance settings (customization) +
+│   │       │                      profile photo (avatar)
 │   │       └── shares.py        # Public share links (/s/<token>)
 │   ├── scripts/
 │   │   └── migrate_json_to_db.py # v1.1.0 JSON → SQLite migration
 │   ├── storage/                 # Created at runtime (git-ignored)
 │   └── requirements.txt
 ├── frontend/
-│   ├── index.html               # Web app (2FA, versions, shares, live,
-│   │                              customize panel, multi-file queue)
-│   ├── app.js                   # Login, upload, WebCrypto, WebSocket,
+│   ├── index.html               # Web app (login / register / 2FA /
+│   │                              dashboard + menu + Settings)
+│   ├── app.js                   # Views, menu, avatar, username change,
+│   │                              login, upload, WebCrypto, WebSocket,
 │   │                              appearance, human check
-│   └── styles/app.css           # CSS variables drive the whole theme
+│   └── styles/app.css           # Minimal dark theme, bold type,
+│                                  numbered sections, CSS variables
 ├── tests/
 │   └── run_tests.py             # End-to-end API tests (see Changelog)
 ├── .env.example               # All settings, with comments
@@ -751,6 +803,42 @@ filevault-secure-vault/
 ---
 
 ## 📝 Changelog
+
+### v2.3.0 (minimal multi-page redesign + menu + Settings + one-way username change + profile photo)
+
+- **Minimal multi-page design** — the site opens on a plain login
+  page (app name, username, password, Log in / Register, nothing
+  else). Register is its own page; after registering you return to
+  the login page. 2FA has its own minimal screen. The dashboard has
+  numbered sections (01 Upload, 02 Recently added, 03 All files,
+  04 Settings) with big bold type, lots of empty space and one
+  accent. No gradients, no shadows, no emoji in the UI.
+- **Dark by default** — black backgrounds, light text, the accent
+  readable on black. The light theme stays as an option in
+  Settings, but dark is the polished first look.
+- **Menu** — one button in the top corner opens Customize,
+  Recently added files, All files, Upload, Settings and Log out.
+  The main screen stays clean; the menu is how you move around.
+  "Recently added files" drops down over the main page and closing
+  it returns to the upload view.
+- **Settings is a page** — Account (profile photo, change username,
+  change password), Customize (theme, accent, app name, welcome
+  message, density), Security (optional 2FA), Recent activity.
+- **Profile photo** — `POST /api/settings/avatar` uploads an image
+  (PNG, JPEG, GIF or WebP, max 2 MB, magic bytes checked);
+  `GET /api/settings/avatar` fetches it. Shown as a small round
+  avatar in the top bar and in Settings, and it stays after
+  re-login.
+- **Change username — one way only** — `POST /api/auth/change-username`
+  needs the account password and returns a fresh JWT. The new name
+  must be free AND never used before. The old name is locked
+  forever: it can never be used again by anyone, including the
+  person who gave it up — not for a new registration, and not to
+  change back to. Every username ever used is kept in a permanent
+  record (`used_usernames` table). Files, shares, audit log,
+  appearance and avatar all move to the new name.
+- **Tests:** `tests/run_tests.py` now has **128 checks, all passing**
+  (was 113 in v2.2.0).
 
 ### v2.2.0 (optional 2FA + customizable website + account rules + bot check + unlimited uploads + firewall)
 

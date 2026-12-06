@@ -1,4 +1,4 @@
-"""FileVault v2.2.0 end-to-end tests — runs the real API over HTTP.
+"""FileVault v2.3.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -29,6 +29,10 @@ checks, in order:
       appearance customization, any file type / unlimited count /
       1 GB per file, multi-file upload (upload-many), in-app
       firewall (auto-block + manual block, separate servers)
+  11. v2.3.0 — minimal multi-page frontend (login / register /
+      2FA / dashboard views, menu, numbered panels), one-way
+      username change (old name locked forever), profile photo
+      upload + fetch (2 MB image limit)
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -172,6 +176,43 @@ def download(token, file_id, password, version=None):
             return resp.status, resp.read(), {k.lower(): v for k, v in resp.headers.items()}
     except urllib.error.HTTPError as e:
         return e.code, e.read(), {k.lower(): v for k, v in e.headers.items()}
+
+
+def upload_avatar(token, content, content_type, filename="avatar.png"):
+    """POST /api/settings/avatar — multipart profile photo upload."""
+    import uuid
+    boundary = "----fvtest" + uuid.uuid4().hex
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; "
+            f'name="avatar"; filename="{filename}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n".encode()
+            + content + f"\r\n--{boundary}--\r\n".encode())
+    r = urllib.request.Request(
+        BASE + "/api/settings/avatar", data=body, method="POST",
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}",
+                 "Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(r, timeout=10) as resp:
+            return resp.status, json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return e.code, raw
+
+
+def get_avatar_raw(token):
+    """GET /api/settings/avatar — returns (status, raw bytes, headers)."""
+    r = urllib.request.Request(
+        BASE + "/api/settings/avatar",
+        headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(r, timeout=10) as resp:
+            return resp.status, resp.read(), {
+                k.lower(): v for k, v in resp.headers.items()}
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), {
+            k.lower(): v for k, v in e.headers.items()}
 
 
 def login(username, password):
@@ -359,7 +400,7 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v2.2.0", s == 200 and body.get("version") == "2.2.0",
+        check("health v2.3.0", s == 200 and body.get("version") == "2.3.0",
               str(body))
 
         s, _ = req("GET", "/api/files")
@@ -518,10 +559,21 @@ def main():
               {"register", "login", "upload", "download", "share_create",
                "share_download", "restore"} <= set(actions), str(actions))
 
-        # --- Website frontend ---
+        # --- Website frontend (v2.3.0: minimal multi-page design) ---
         s, html = req("GET", "/")
         check("frontend served", s == 200 and b"FileVault" in html,
               f"status={s}")
+        check("frontend is multi-page: login / register / 2FA / "
+              "dashboard views, menu, numbered panels",
+              all(x in html for x in (
+                  b'id="view-login"', b'id="view-register"',
+                  b'id="view-twofa"', b'id="view-dashboard"',
+                  b'id="menuBtn"', b'id="menuDrop"',
+                  b'id="panel-upload"', b'id="panel-recent"',
+                  b'id="panel-all"', b'id="panel-settings"',
+                  b"01 / Upload", b"02 / Recently added",
+                  b"03 / All files", b"04 / Settings")),
+              "some view/panel/menu id missing")
 
         # --- 2FA (Enhancement 4) ---
         import pyotp
@@ -668,6 +720,70 @@ def main():
         s, _ = login("carol2", "NewPass2@")
         check("login works with the new password",
               s == 200 and "access_token" in _, str(_))
+
+        # --- Username change: one way only (v2.3.0) ---
+        s, bob = register_user("bobby", "BobPass123!")
+        check("register bobby for the rename test", s == 201, str(bob))
+        s, bob_tok = login("bobby", "BobPass123!")
+        bob_token = bob_tok.get("access_token", "")
+        s, _ = req("POST", "/api/auth/change-username",
+                   {"new_username": "robert", "password": "WrongPass1!"},
+                   token=bob_token)
+        check("username change with wrong password rejected",
+              s == 400, f"status={s}")
+        s, renamed = req("POST", "/api/auth/change-username",
+                         {"new_username": "robert",
+                          "password": "BobPass123!"},
+                         token=bob_token)
+        check("username change works",
+              s == 200 and renamed.get("username") == "robert"
+              and renamed.get("access_token"), str(renamed))
+        new_token = renamed.get("access_token", "")
+        s, _ = login("robert", "BobPass123!")
+        check("login works with the new username",
+              s == 200 and "access_token" in _, str(_))
+        s, _ = login("bobby", "BobPass123!")
+        check("login with the old username fails",
+              s == 401, f"status={s}")
+        s, _ = register_user("bobby", "BobPass123!")
+        check("old username rejected for new registration",
+              s == 400, f"status={s}")
+        s, avail = req("GET", "/api/auth/username-available?username=bobby")
+        check("old username is not available",
+              s == 200 and avail.get("available") is False, str(avail))
+        s, _ = req("POST", "/api/auth/change-username",
+                   {"new_username": "bobby", "password": "BobPass123!"},
+                   token=new_token)
+        check("username cannot be changed back to the old name",
+              s == 400, f"status={s}")
+        s, _ = req("POST", "/api/auth/change-username",
+                   {"new_username": "robert", "password": "BobPass123!"},
+                   token=new_token)
+        check("username change to the current name rejected",
+              s == 400, f"status={s}")
+
+        # --- Profile photo (v2.3.0) ---
+        import base64 as _b64
+        png_1x1 = _b64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8"
+            "z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+        s, av = upload_avatar(new_token, png_1x1, "image/png")
+        check("avatar upload works",
+              s == 200 and av.get("size") == len(png_1x1),
+              f"status={s} {av}")
+        s, raw, _h = get_avatar_raw(new_token)
+        check("avatar fetch returns the same bytes",
+              s == 200 and raw == png_1x1, f"status={s} len={len(raw)}")
+        s, _ = upload_avatar(new_token, b"not an image", "text/plain")
+        check("avatar upload rejects a non-image", s == 400, f"status={s}")
+        s, _ = upload_avatar(new_token,
+                             b"\x89PNG" + b"x" * (2 * 1024 * 1024 + 1),
+                             "image/png")
+        check("avatar upload rejects a file over 2 MB",
+              s == 400, f"status={s}")
+        s, _, _ = get_avatar_raw(token)  # alice has no avatar
+        check("avatar fetch with no photo set is 404",
+              s == 404, f"status={s}")
 
         # --- "Are you human?" bot check (v2.2.0) ---
         s, chal = req("GET", "/api/auth/human-challenge")
@@ -864,7 +980,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "2.2.0" in _p.stdout,
+              _p.returncode == 0 and "2.3.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
