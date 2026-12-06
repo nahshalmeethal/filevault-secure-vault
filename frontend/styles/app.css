@@ -1,38 +1,50 @@
-/* FileVault v2.3.0 — minimal redesign.
-   Big bold type is the design. Numbered sections, lots of empty
-   space, one accent, thin borders. No gradients, no shadows,
-   no decoration for its own sake. Dark by default; the Customize
-   panel (Settings) can change theme, accent and app name. */
+/* VAULT v2.4.0 — jet black + gold armor.
+   One grid, one spacing scale, one accent (gold). Every input,
+   button and select is the same height and width on its line;
+   every panel lines up edge to edge; VAULT is centred exactly.
+   No gradients, no shadow blobs, no emoji in the UI.
+   Spacing scale: 8 / 12 / 16 / 24 / 32px. Radius: 8px. */
 :root {
-  --accent: #5b8cff;
-  --bg: #0b0b0f;
-  --surface: #0b0b0f;
-  --surface-2: #14141c;
-  --border: #262633;
-  --border-strong: #3a3a4d;
-  --text: #f2f2f2;
-  --muted: #9a9aad;
+  --accent: #c9a227;
+  --gold: #c9a227;
+  --gold-bright: #e3c15a;
+  --gold-dim: #8a6d1a;
+  --bg: #000000;
+  --surface: #000000;
+  --surface-2: #0e0e0e;
+  --plate: #0a0a0a;
+  --border: #262626;
+  --border-strong: #3d3d3d;
+  --text: #f5f1e6;
+  --muted: #a8a294;
   --danger: #ff7a7a;
   --danger-bg: #3a1515;
   --ok: #7dff9a;
-  --btn-bg: #f2f2f2;
-  --btn-text: #0b0b0f;
-  --radius: 6px;
+  --btn-bg: #c9a227;
+  --btn-text: #000000;
+  --radius: 8px;
   --pad: 20px;
   --gap: 12px;
+  --s1: 8px;
+  --s2: 12px;
+  --s3: 16px;
+  --s4: 24px;
+  --s5: 32px;
+  --control-h: 48px;
 }
 :root[data-theme="light"] {
-  --bg: #f4f4f7;
-  --surface: #f4f4f7;
+  --bg: #f4f1e8;
+  --surface: #f4f1e8;
   --surface-2: #ffffff;
-  --border: #dcdce4;
-  --border-strong: #b9b9c9;
+  --plate: #ffffff;
+  --border: #d8d2c2;
+  --border-strong: #b9b09a;
   --text: #14141c;
   --muted: #5c5c70;
   --danger: #c22f2f;
   --danger-bg: #fde8e8;
-  --btn-bg: #14141c;
-  --btn-text: #f2f2f2;
+  --btn-bg: #c9a227;
+  --btn-text: #000000;
 }
 :root[data-density="compact"] {
   --pad: 12px;
@@ -46,30 +58,54 @@ body {
 }
 main { max-width: 720px; margin: 0 auto; padding: 0 20px 48px; }
 
-/* Numbered section label — small, plain, accent-coloured. */
+/* Numbered section label — small, gold, letterspaced. */
 .num {
-  margin: 0 0 16px; color: var(--accent);
-  font-size: 13px; font-weight: 700; letter-spacing: 0.08em;
+  margin: 0 0 var(--s3); color: var(--accent);
+  font-size: 13px; font-weight: 700; letter-spacing: 0.12em;
 }
 .hidden { display: none; }
 .muted { color: var(--muted); font-size: 14px; line-height: 1.5; }
 .error { color: var(--danger); min-height: 1em; font-size: 14px; }
 .ok { color: var(--ok); font-size: 14px; }
 
-/* --- Auth pages: one small centred card, big bold name. --- */
-.auth { max-width: 360px; margin: 18vh auto 0; }
-.auth h1 {
-  margin: 0 0 40px; font-size: 52px; line-height: 1;
-  font-weight: 800; letter-spacing: -0.03em;
-}
-.auth .muted { margin: 0 0 24px; }
+/* --- Shield / armor mark. Centred by margin auto. --- */
+.shield-mark { display: block; margin: 0 auto var(--s3); width: 56px; height: 60px; }
+.shield-mark.small { width: 22px; height: 24px; margin: 0; flex-shrink: 0; }
 
-/* --- Dashboard: slim top bar, menu button in the corner. --- */
+/* --- Auth pages: one centred armor plate, VAULT exactly centred.
+   letter-spacing adds a trailing space after the last letter, so
+   padding-left equal to the spacing keeps the word truly centred. --- */
+.auth {
+  width: 360px; max-width: 100%; margin: 12vh auto 0;
+  background: var(--plate); border: 1px solid var(--border);
+  border-top: 3px solid var(--gold); border-radius: 12px;
+  padding: var(--s5) 28px; text-align: center;
+}
+.auth .num { text-align: center; }
+.auth h1 {
+  margin: 0 0 var(--s2); font-size: 52px; line-height: 1;
+  font-weight: 900; letter-spacing: 0.18em; text-transform: uppercase;
+  padding-left: 0.18em; text-align: center;
+}
+.auth .tagline {
+  margin: 0 0 var(--s4); color: var(--accent);
+  font-size: 11px; font-weight: 700; letter-spacing: 0.28em;
+  text-align: center;
+}
+.auth .muted { margin: 0 0 var(--s4); text-align: center; }
+.auth label { text-align: left; }
+
+/* --- Dashboard: top bar, 64px, everything vertically centred. --- */
 .topbar {
   display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center;
-  padding: 20px 0; border-bottom: 1px solid var(--border);
+  min-height: 64px; padding: 16px 0;
+  border-bottom: 1px solid var(--border);
 }
-.brand { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 20px; font-weight: 900; letter-spacing: 0.18em;
+  text-transform: uppercase; padding-left: 0; line-height: 1;
+}
 .topright { display: flex; gap: 12px; align-items: center; margin-left: auto; }
 .livedot { color: var(--ok); font-size: 13px; }
 .livedot.off { color: var(--muted); }
@@ -77,37 +113,38 @@ main { max-width: 720px; margin: 0 auto; padding: 0 20px 48px; }
 /* Round profile photo. */
 .avatar {
   width: 32px; height: 32px; border-radius: 50%; object-fit: cover;
-  border: 1px solid var(--border-strong); display: block;
+  border: 1px solid var(--gold-dim); display: block;
 }
 .avatar.big { width: 72px; height: 72px; }
 
-/* Menu: one button, options drop down below it. */
+/* Menu: one button, options drop down below it, same width rows. */
 .menu { position: relative; }
-.menu > button { width: auto; margin: 0; }
+.menu > button { width: auto; margin: 0; height: 40px; padding: 0 16px; }
 .menudrop {
-  position: absolute; right: 0; top: calc(100% + 8px); min-width: 210px;
+  position: absolute; right: 0; top: calc(100% + 8px); min-width: 220px;
   background: var(--surface-2); border: 1px solid var(--border-strong);
   border-radius: var(--radius); padding: 6px; z-index: 10;
 }
 .menudrop button {
-  display: block; width: 100%; margin: 0; padding: 10px 12px;
+  display: block; width: 100%; height: 40px; margin: 0; padding: 0 12px;
   background: transparent; color: var(--text); border: none;
   text-align: left; font-weight: 600;
 }
 .menudrop button:hover { color: var(--accent); }
 
 /* Account section in Settings. */
-.account { display: flex; gap: 20px; align-items: flex-start; }
+.account { display: flex; gap: 20px; align-items: center; }
 .account label { margin-bottom: 8px; }
 
-/* --- Panels: one at a time, generous space between sections. --- */
+/* --- Panels: one at a time, same width, same spacing. --- */
 .dash { padding-top: 40px; }
+.panel { width: 100%; }
 .panel h2 {
-  margin: 0 0 32px; font-size: 40px; line-height: 1.05;
-  font-weight: 800; letter-spacing: -0.03em;
+  margin: 0 0 var(--s5); font-size: 40px; line-height: 1.05;
+  font-weight: 800; letter-spacing: -0.02em;
 }
 .panel h3 {
-  margin: 56px 0 12px; font-size: 18px; font-weight: 700;
+  margin: var(--s5) 0 var(--s2); font-size: 18px; font-weight: 700;
 }
 .panelhead {
   display: flex; justify-content: space-between; align-items: flex-start;
@@ -115,35 +152,39 @@ main { max-width: 720px; margin: 0 auto; padding: 0 20px 48px; }
 }
 .panelhead .ghost { width: auto; flex-shrink: 0; }
 
-/* --- Forms: thin borders, plain inputs. --- */
-label { display: block; margin: 0 0 16px; font-size: 14px; }
+/* --- Forms: one control height, one radius, one gap. --- */
+label { display: block; margin: 0 0 var(--s3); font-size: 14px; }
 label.checkline { display: flex; gap: 8px; align-items: center; }
+label input, label select { margin-top: var(--s1); }
 input, button, select {
-  width: 100%; padding: 11px 12px; border-radius: var(--radius);
+  width: 100%; height: var(--control-h); padding: 0 14px;
+  border-radius: var(--radius);
   border: 1px solid var(--border-strong); background: var(--surface-2);
   color: var(--text); font-size: 15px;
 }
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 button {
   background: var(--btn-bg); color: var(--btn-text); border: none;
-  font-weight: 700; cursor: pointer; margin-top: 8px;
+  font-weight: 800; letter-spacing: 0.04em; cursor: pointer; margin-top: 8px;
 }
+button:hover { background: var(--gold-bright); }
 button.ghost {
   background: transparent; color: var(--text);
-  border: 1px solid var(--border-strong); font-weight: 600;
+  border: 1px solid var(--gold-dim); font-weight: 700;
 }
+button.ghost:hover { border-color: var(--gold); color: var(--gold-bright); background: transparent; }
 .row { display: flex; gap: 10px; }
 .row button { flex: 1; }
-input.check { width: auto; margin: 0; }
-input[type="color"] { padding: 2px; height: 42px; cursor: pointer; }
+input.check { width: auto; height: auto; margin: 0; }
+input[type="color"] { padding: 2px; height: var(--control-h); cursor: pointer; }
 .qr { max-width: 200px; background: #fff; padding: 8px; border-radius: var(--radius); }
 code { background: var(--surface-2); padding: 2px 6px; border-radius: 4px; font-size: 13px; }
 
-/* --- Drop zone: one calm dashed box. --- */
+/* --- Drop zone: one calm box, same width as everything else. --- */
 .dropzone {
   border: 1px dashed var(--border-strong); border-radius: var(--radius);
-  padding: 56px 20px; text-align: center; color: var(--muted);
-  margin: 0 0 16px; font-size: 15px; cursor: pointer;
+  padding: 48px 20px; text-align: center; color: var(--muted);
+  margin: 0 0 var(--s3); font-size: 15px; cursor: pointer;
 }
 .dropzone.over { border-color: var(--accent); color: var(--text); }
 .dropzone input { display: none; }
@@ -156,19 +197,19 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 4px; font-
 }
 .filelist .name { flex: 1 1 100%; font-weight: 600; }
 .filelist .meta { color: var(--muted); font-size: 13px; }
-.filelist button { width: auto; padding: 6px 10px; font-size: 13px; margin: 0; }
+.filelist button { width: auto; height: 32px; padding: 0 10px; font-size: 13px; margin: 0; }
 .filelist button.danger { background: var(--danger-bg); color: var(--danger); }
 
 footer { text-align: center; padding: 16px; font-size: 13px; }
 
 /* Password / username checklists — tick off live as you type. */
-.checklist { list-style: none; padding: 0; margin: 0 0 16px; font-size: 13px; }
+.checklist { list-style: none; padding: 0; margin: 0 0 var(--s3); font-size: 13px; text-align: left; }
 .checklist li { color: var(--muted); }
 .checklist li.done { color: var(--ok); }
 .checklist li.done::before { content: "✓ "; }
 .checklist li::before { content: "○ "; }
 
-/* Accent colour swatches. */
+/* Accent colour swatches — all the same size, lined up. */
 .swatches { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 16px; }
 .swatch {
   width: 32px; height: 32px; border-radius: 50%; border: 2px solid transparent;
@@ -183,7 +224,7 @@ footer { text-align: center; padding: 16px; font-size: 13px; }
 /* "Are you human?" box. */
 .humanbox {
   border: 1px solid var(--border-strong); border-radius: var(--radius);
-  padding: 16px; margin: 0 0 16px;
+  padding: 16px; margin: 0 0 var(--s3); text-align: left;
 }
 .humanbox p { margin: 0 0 12px; font-size: 14px; }
 .humanbox label { margin-bottom: 0; }

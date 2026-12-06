@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (pending approval, not live yet): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) is still pending maintainer review, and it will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v2.3.1** · MIT License
+**Version: v2.4.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v2.3.1-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v2.4.0-brightgreen)](README.md)
 
 ---
 
@@ -129,11 +129,12 @@ In an era where data breaches are common, FileVault gives you:
 - **HTML / CSS / JavaScript** — web app, served by the backend
 - **WebCrypto API** — optional browser-side encryption (AES-GCM)
 
-> **Note:** Since v2.3.0, the web frontend is a minimal multi-page
-> design — login page, register page, dashboard with a menu and
-> numbered sections, all in a dark minimal style. A full React
-> frontend (as in the original plan) is a later step — see
-> [Future Enhancements](#future-enhancements).
+> **Note:** Since v2.4.0, the web frontend is a jet black + gold
+> armor design — VAULT in full caps, centred, with a gold shield
+> mark; login page, register page, dashboard with a menu and
+> numbered sections. Jet black (#000) + gold (#c9a227) is the
+> default look. A full React frontend (as in the original plan)
+> is a later step — see [Future Enhancements](#future-enhancements).
 
 ### Security Stack
 
@@ -498,7 +499,7 @@ python tests\run_tests.py
 
 This starts a test server, migrates sample v1.1.0 data, registers
 users, and tests auth, 2FA, versioning, sharing, client-side
-encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.3.1 count — 133).
+encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.4.0 count — 137).
 
 ### Upgrading from v1.1.0
 
@@ -666,14 +667,14 @@ go to **Settings**. The panel has:
 - **App name** — rename the vault (shown in the header + tab)
 - **Welcome message** — your own tagline under the title
 - **Layout density** — Comfortable or Compact
-- **Reset to defaults** — back to the black/minimal FileVault look
+- **Reset to defaults** — back to the jet black + gold VAULT look
 
 Everything changes the site **live** (the whole site runs on CSS
 variables) and is **saved to your account**
 (`GET` / `PUT /api/settings/appearance`, login required) — so your
 look follows you to any device. A copy is also kept in the browser,
 so your look applies before you log in. The default look is the
-current black/minimal one, so nothing changes if you touch nothing.
+current jet black + gold one, so nothing changes if you touch nothing.
 
 ---
 
@@ -743,7 +744,7 @@ POST /api/auth/2fa/disable    {"password": "AlicePass123!"} or {"code": "123456"
 
 ```http
 GET /api/settings/appearance
-→ {"theme": "dark", "accent": "#5b8cff", "app_name": "FileVault",
+→ {"theme": "dark", "accent": "#c9a227", "app_name": "VAULT",
    "welcome_message": "...", "density": "comfortable"}
 
 PUT /api/settings/appearance
@@ -865,7 +866,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v2.3.1) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v2.4.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -934,6 +935,26 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v2.4.0 (jet black + gold armor redesign — Look A)
+
+- **VAULT armor look** — brand is VAULT in full caps, centred, with
+  a gold shield mark on the login page and in the top bar. Jet black
+  (#000 / #0a0a0a) + gold (#c9a227) is the default look; blue is no
+  longer the default accent (still a choice in Customize).
+- **Armor feel** — matte black plates with a gold top rule, gold
+  filled Log in button, outlined Register button, shield motif.
+- **Precision alignment** — one grid and one spacing scale
+  (8/12/16/24/32px): inputs, buttons and selects are the same
+  height (48px) and width on their line, panels line up edge to
+  edge, VAULT is exactly centred (letter-spacing compensated),
+  top bar items are vertically centred.
+- **Defaults changed** — theme dark, accent gold #c9a227, app name
+  VAULT, welcome "Armored vault — your files, locked down."
+  (server and frontend defaults both changed; a saved custom look
+  is still respected).
+- Same multi-page structure and all features unchanged; tests now
+  check the gold look, the shield and the alignment tokens.
 
 ### v2.3.1 (SQL schema + shell scripts + README fixes)
 
@@ -1029,7 +1050,7 @@ filevault-secure-vault/
   message, layout density (comfortable / compact), reset to
   defaults. Saved per user (`GET` / `PUT /api/settings/appearance`)
   and in the browser; the whole site runs on CSS variables. The
-  default look is the same black/minimal FileVault look.
+  default look is the same jet black + gold VAULT look.
 - **Username rules** — 3–30 chars, letters/numbers/underscore/dot
   only, no spaces; trimmed + lowercased, so `Nahshal` == `nahshal`;
   unique (case-insensitive). `GET /api/auth/username-available`

@@ -13,12 +13,12 @@ GET  /api/settings/avatar     (JWT) -> the user's photo bytes, or 404
 
 Settings:
   theme            "dark" | "light" | "system"   (default "dark")
-  accent           hex colour "#rrggbb"          (default "#5b8cff")
-  app_name         1–40 chars                    (default "FileVault")
+  accent           hex colour "#rrggbb"          (default "#c9a227")
+  app_name         1–40 chars                    (default "VAULT")
   welcome_message  0–200 chars                   (default tagline)
   density          "comfortable" | "compact"     (default "comfortable")
 
-The default look is the current black/minimal FileVault look, so
+The default look is the jet black + gold VAULT armor look, so
 nothing changes for users who never touch the panel. The frontend
 also keeps a localStorage copy so the look applies before login.
 """
@@ -37,10 +37,9 @@ router = APIRouter()
 
 DEFAULT_APPEARANCE = {
     "theme": "dark",
-    "accent": "#5b8cff",
-    "app_name": "FileVault",
-    "welcome_message": "AES-256-GCM encrypted file vault — "
-                       "your files, your password.",
+    "accent": "#c9a227",
+    "app_name": "VAULT",
+    "welcome_message": "Armored vault — your files, locked down.",
     "density": "comfortable",
 }
 
@@ -64,7 +63,7 @@ def validate_appearance(values: dict) -> dict:
     if out["theme"] not in _THEMES:
         raise ValueError("Theme must be dark, light or system.")
     if not _HEX_RE.match(out["accent"] or ""):
-        raise ValueError("Accent must be a hex colour like #5b8cff.")
+        raise ValueError("Accent must be a hex colour like #c9a227.")
     out["accent"] = out["accent"].lower()
     name = (out["app_name"] or "").strip()
     if not 1 <= len(name) <= 40:

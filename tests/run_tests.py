@@ -1,4 +1,4 @@
-"""FileVault v2.3.1 end-to-end tests — runs the real API over HTTP.
+"""VAULT v2.4.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -401,7 +401,7 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v2.3.1", s == 200 and body.get("version") == "2.3.1",
+        check("health v2.4.0", s == 200 and body.get("version") == "2.4.0",
               str(body))
 
         s, _ = req("GET", "/api/files")
@@ -562,8 +562,18 @@ def main():
 
         # --- Website frontend (v2.3.0: minimal multi-page design) ---
         s, html = req("GET", "/")
-        check("frontend served", s == 200 and b"FileVault" in html,
+        check("frontend served", s == 200 and b"VAULT" in html,
               f"status={s}")
+        check("VAULT armor look: VAULT in caps, shield mark, gold accent",
+              b'id="appTitle">VAULT<' in html
+              and b'class="shield-mark"' in html
+              and b"#c9a227" in html, f"status={s}")
+        s, _css = req("GET", "/styles/app.css")
+        check("gold armor CSS: jet black + gold, no blue default accent",
+              s == 200 and b"#c9a227" in _css
+              and b"#5b8cff" not in _css
+              and b"--control-h: 48px" in _css, f"status={s}")
+
         check("frontend is multi-page: login / register / 2FA / "
               "dashboard views, menu, numbered panels",
               all(x in html for x in (
@@ -823,10 +833,12 @@ def main():
         s, _ = req("GET", "/api/settings/appearance")
         check("appearance needs login", s == 401, f"status={s}")
         s, look = req("GET", "/api/settings/appearance", token=token)
-        check("appearance defaults are the black FileVault look",
+        check("appearance defaults are the jet black + gold VAULT look",
               s == 200 and look.get("theme") == "dark"
-              and look.get("accent") == "#5b8cff"
-              and look.get("app_name") == "FileVault"
+              and look.get("accent") == "#c9a227"
+              and look.get("app_name") == "VAULT"
+              and look.get("welcome_message")
+              == "Armored vault — your files, locked down."
               and look.get("density") == "comfortable", str(look))
         s, saved = req("PUT", "/api/settings/appearance",
                        {"theme": "light", "accent": "#22c55e",
@@ -853,10 +865,10 @@ def main():
                    {"app_name": ""}, token=token)
         check("empty app name rejected", s == 400, f"status={s} {_}")
         s, _ = req("PUT", "/api/settings/appearance",
-                   {"theme": "dark", "accent": "#5b8cff",
-                    "app_name": "FileVault",
-                    "welcome_message": "AES-256-GCM encrypted file vault — "
-                    "your files, your password.",
+                   {"theme": "dark", "accent": "#c9a227",
+                    "app_name": "VAULT",
+                    "welcome_message": "Armored vault — your files, "
+                    "locked down.",
                     "density": "comfortable"}, token=token)
         check("appearance reset to defaults", s == 200
               and _.get("theme") == "dark", f"status={s} {_}")
@@ -981,7 +993,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "2.3.1" in _p.stdout,
+              _p.returncode == 0 and "2.4.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1121,6 +1133,23 @@ def main():
         check(f"{_script} exists, executable, syntax OK",
               _ok and _syntax.returncode == 0,
               f"executable={_ok} rc={_syntax.returncode}")
+
+    # --- v2.4.0 — gold armor alignment (file checks) ---
+    _css_text = open(os.path.join(_root, "frontend", "styles",
+                                  "app.css"), encoding="utf-8").read()
+    check("armor CSS: one spacing scale, one control height, gold top rule",
+          all(x in _css_text for x in (
+              "--s1: 8px", "--control-h: 48px",
+              "border-top: 3px solid var(--gold)",
+              "padding-left: 0.18em")),
+          "spacing/alignment tokens present")
+    _html_text = open(os.path.join(_root, "frontend", "index.html"),
+                      encoding="utf-8").read()
+    check("VAULT centered caps + shield on login and in top bar",
+          _html_text.count('class="shield-mark') >= 2
+          and 'id="appTitle">VAULT<' in _html_text
+          and 'id="dashTitle">VAULT<' in _html_text,
+          "shield + VAULT present")
 
     failed = [r for r in RESULTS if not r[1]]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed.")

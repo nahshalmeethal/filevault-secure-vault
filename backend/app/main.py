@@ -1,4 +1,13 @@
-"""FileVault API — FastAPI entry point (v2.3.1).
+"""VAULT API — FastAPI entry point (v2.4.0).
+
+v2.4.0 — jet black + gold armor redesign (Look A, chosen by Nahshal):
+  - Brand is VAULT, full caps, centred, with a gold shield mark.
+    Jet black (#000) + gold (#c9a227) is the default look; blue is
+    no longer the default accent (still a choice in Customize).
+  - Armor feel: matte black plates with a gold top rule, strong
+    gold Log in button, one grid — same widths, heights and gaps
+    on every page, everything aligned (see frontend/styles/app.css).
+  - Same multi-page structure as v2.3.0; all features unchanged.
 
 v2.3.0 — minimal multi-page frontend redesign:
   - Landing page is just a login page: app name, username,
@@ -92,10 +101,10 @@ from app.routes import auth, files, settings, shares
 # the server starts accepting requests.
 validate_production_config()
 
-VERSION = "2.3.1"
+VERSION = "2.4.0"
 
 app = FastAPI(
-    title="FileVault API",
+    title="VAULT API",
     description="Secure file vault backend with AES-256-GCM encryption",
     version=VERSION,
 )

@@ -1,4 +1,4 @@
-/* FileVault web app v2.3.1 — minimal multi-page design.
+/* VAULT web app v2.4.0 — jet black + gold armor design.
    Views: login → register → 2FA → dashboard (upload / recent /
    all files / settings panels). Talks to the FastAPI backend on
    the same origin. Features: JWT login + optional TOTP 2FA (off
@@ -57,14 +57,15 @@ async function api(path, opts = {}) {
 }
 
 /* --- Appearance / customization (v2.2.0, kept in v2.3.0) ---
-   Defaults = the black/minimal FileVault look. Saved per user on
-   the server; a localStorage copy applies before login. */
+   Defaults = the jet black + gold VAULT armor look. Saved per user
+   on the server; a localStorage copy applies before login. Gold
+   is the default accent; blue stays available as a choice. */
 const DEFAULT_APPEARANCE = {
-  theme: "dark", accent: "#5b8cff", app_name: "FileVault",
-  welcome_message: "Your files, safe.",
+  theme: "dark", accent: "#c9a227", app_name: "VAULT",
+  welcome_message: "Armored vault — your files, locked down.",
   density: "comfortable",
 };
-const ACCENTS = ["#5b8cff", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#ec4899"];
+const ACCENTS = ["#c9a227", "#5b8cff", "#22c55e", "#f59e0b", "#ef4444", "#a855f7"];
 let appearance = { ...DEFAULT_APPEARANCE };
 try {
   appearance = { ...DEFAULT_APPEARANCE,
@@ -685,13 +686,13 @@ $("regHumanRefreshBtn").onclick = () => fetchHumanChallenge("register");
 $("themeSelect").onchange = (e) => applyAppearance({ ...appearance, theme: e.target.value });
 $("densitySelect").onchange = (e) => applyAppearance({ ...appearance, density: e.target.value });
 $("accentInput").oninput = (e) => applyAppearance({ ...appearance, accent: e.target.value });
-$("appNameInput").oninput = (e) => applyAppearance({ ...appearance, app_name: e.target.value || "FileVault" });
+$("appNameInput").oninput = (e) => applyAppearance({ ...appearance, app_name: e.target.value || "VAULT" });
 $("welcomeInput").oninput = (e) => applyAppearance({ ...appearance, welcome_message: e.target.value });
 $("saveCustomBtn").onclick = saveAppearance;
 $("resetCustomBtn").onclick = async () => {
   applyAppearance({ ...DEFAULT_APPEARANCE });
   await saveAppearance();
-  $("customMsg").textContent = "Reset to the default FileVault look.";
+  $("customMsg").textContent = "Reset to the default VAULT look.";
 };
 window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
   if (appearance.theme === "system") applyAppearance(appearance);
