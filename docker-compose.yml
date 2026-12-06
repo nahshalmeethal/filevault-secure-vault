@@ -1,0 +1,45 @@
+# FileVault — self-hosted with Docker + Caddy (v2.1.0)
+#
+#   1. cp .env.example .env   (edit it: set DOMAIN + FILEVAULT_JWT_SECRET)
+#   2. docker compose up -d --build
+#   3. Open https://<your-domain>
+#
+# Caddy gets a free HTTPS certificate automatically for your domain
+# (Let's Encrypt) and proxies to the backend. The backend's data
+# (SQLite database + encrypted blobs) lives in the named volume
+# filevault-data, so it survives container restarts and rebuilds.
+services:
+  backend:
+    build: .
+    environment:
+      FILEVAULT_ENV: production
+      FILEVAULT_JWT_SECRET: ${FILEVAULT_JWT_SECRET:?set it in .env}
+      FILEVAULT_STORAGE: /data
+      FILEVAULT_ALLOWED_ORIGINS: https://${DOMAIN:?set it in .env}
+      # Optional Postgres instead of SQLite:
+      # FILEVAULT_DATABASE_URL: ${FILEVAULT_DATABASE_URL:-}
+    volumes:
+      - filevault-data:/data
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?set it in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  filevault-data:
+  caddy-data:
+  caddy-config:

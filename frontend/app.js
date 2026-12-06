@@ -1,4 +1,4 @@
-/* FileVault web app v2.0.1 — talks to the FastAPI backend on the same origin.
+/* FileVault web app v2.1.0 — talks to the FastAPI backend on the same origin.
    Features: JWT login + TOTP 2FA, file versions, share links, live sync
    over WebSocket, and optional client-side WebCrypto encryption. */
 const $ = (id) => document.getElementById(id);
@@ -140,7 +140,9 @@ async function disable2fa() {
   } catch (e) { alert(e.message); }
 }
 
-/* --- Client-side WebCrypto encryption --- */
+/* --- Client-side WebCrypto encryption (the DEFAULT since v2.1.0) ---
+   The upload box has the checkbox ticked by default, so files are
+   encrypted in the browser unless the user unticks it. */
 /* Layout matches the server exactly: salt (16) | nonce (12) | ciphertext+tag,
    PBKDF2-HMAC-SHA256 200,000 iterations, AES-256-GCM. */
 async function encryptInBrowser(plain, password) {

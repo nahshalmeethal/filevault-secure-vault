@@ -40,15 +40,17 @@
 
   <section id="vaultCard" class="card hidden">
     <h2>📤 Upload a file</h2>
-    <p class="muted">The file is encrypted (AES-256-GCM) before it is stored.
-    Remember the <strong>file password</strong> — without it the file cannot
-    be decrypted, by anyone.</p>
+    <p class="muted">The file is encrypted in your browser first
+    (AES-256-GCM, WebCrypto) — the server never sees the plain file.
+    Remember the <strong>file password</strong> — without it the file
+    cannot be decrypted, by anyone.</p>
     <div id="dropzone" class="dropzone">Drag &amp; drop a file here, or
       <input id="fileInput" type="file">
     </div>
     <label>File password <input id="filePassword" type="password" placeholder="at least 8 characters"></label>
-    <label><input id="clientEncrypt" type="checkbox" class="check">
-      Encrypt in my browser first (WebCrypto) — the server never sees the plain file</label>
+    <label><input id="clientEncrypt" type="checkbox" class="check" checked>
+      Encrypt in my browser first (WebCrypto, on by default) — the server
+      never sees the plain file. Untick to let the server encrypt it instead.</label>
     <label>Label <input id="label" placeholder="e.g. Passport scan"></label>
     <label>Category <input id="category" placeholder="e.g. Personal"></label>
     <label>Notes <input id="notes" placeholder="optional"></label>

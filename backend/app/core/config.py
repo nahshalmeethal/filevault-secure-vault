@@ -1,8 +1,24 @@
-"""Configuration for the FileVault backend.
+"""Configuration for the FileVault backend (v2.1.0).
 
 All settings have safe defaults for local development and can be
 overridden with environment variables. Never commit a real JWT secret
 or real credentials — set FILEVAULT_JWT_SECRET in the environment.
+
+Environment variables:
+  FILEVAULT_ENV            "development" (default) or "production"
+  FILEVAULT_JWT_SECRET     JWT signing secret (required, 32+ chars,
+                           in production — see validate_production_config)
+  FILEVAULT_STORAGE        storage dir (default: backend/storage)
+  FILEVAULT_DATABASE_URL   database URL (default: SQLite file in
+                           storage; set to a postgres:// URL to use
+                           Postgres — needs psycopg, see requirements)
+  FILEVAULT_ALLOWED_ORIGINS comma-separated CORS origins (default:
+                           http://127.0.0.1:8000, http://localhost:8000)
+  FILEVAULT_MAX_UPLOAD_MB  max upload size in MB (default: 100)
+  FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE   login/register/2FA limit
+                           per IP per minute (default: 10)
+  FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE  share download limit
+                           per IP per minute (default: 20)
 """
 import os
 from pathlib import Path
@@ -16,8 +32,13 @@ AUDIT_DIR = STORAGE_DIR / "audit"
 USERS_FILE = STORAGE_DIR / "users.json"  # legacy v1.1.0 file, kept only for migration
 DATABASE_FILE = STORAGE_DIR / "filevault.db"
 
+# Environment: "development" (default) or "production"
+ENV = os.environ.get("FILEVAULT_ENV", "development").strip().lower()
+IS_PRODUCTION = ENV == "production"
+
 # JWT (Enhancement 1 — user authentication)
-JWT_SECRET = os.environ.get("FILEVAULT_JWT_SECRET", "dev-only-change-me-in-production")
+DEV_JWT_SECRET = "dev-only-change-me-in-production"
+JWT_SECRET = os.environ.get("FILEVAULT_JWT_SECRET", DEV_JWT_SECRET)
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_MINUTES = 60 * 24  # 24 hours
 
@@ -26,8 +47,52 @@ USER_PBKDF2_ITERATIONS = 600_000
 # File encryption key derivation — PBKDF2-HMAC-SHA256
 FILE_PBKDF2_ITERATIONS = 200_000
 
+# Database — SQLite by default; set FILEVAULT_DATABASE_URL to a
+# postgres:// URL to use Postgres instead (see core/database.py).
+DATABASE_URL = os.environ.get("FILEVAULT_DATABASE_URL", "")
+
+# CORS — only the exact origins listed here are allowed. In
+# production there is no wildcard: set FILEVAULT_ALLOWED_ORIGINS to
+# your real frontend origin, e.g. https://vault.example.com
+_default_origins = "http://127.0.0.1:8000,http://localhost:8000"
+ALLOWED_ORIGINS = [
+    o.strip() for o in
+    os.environ.get("FILEVAULT_ALLOWED_ORIGINS", _default_origins).split(",")
+    if o.strip()
+]
+
 # Upload limits
-MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB
+MAX_UPLOAD_MB = int(os.environ.get("FILEVAULT_MAX_UPLOAD_MB", "100"))
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+
+# Rate limits (per IP, per minute)
+RATE_LIMIT_AUTH_PER_MINUTE = int(
+    os.environ.get("FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE", "10"))
+RATE_LIMIT_SHARE_PER_MINUTE = int(
+    os.environ.get("FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE", "20"))
 
 for _d in (FILES_DIR, METADATA_DIR, AUDIT_DIR):  # METADATA_DIR/AUDIT_DIR kept for migration only
     _d.mkdir(parents=True, exist_ok=True)
+
+
+def validate_production_config() -> None:
+    """Fail fast in production with a weak or missing JWT secret.
+
+    Called once at startup (app/main.py). In development the dev
+    default is allowed so the app just runs locally.
+    """
+    if not IS_PRODUCTION:
+        return
+    if not JWT_SECRET or JWT_SECRET == DEV_JWT_SECRET:
+        raise RuntimeError(
+            "FILEVAULT_ENV=production but FILEVAULT_JWT_SECRET is not set. "
+            "Set a long random secret, e.g. "
+            "FILEVAULT_JWT_SECRET=$(python3 -c "
+            "\"import secrets; print(secrets.token_hex(32))\")")
+    if len(JWT_SECRET) < 32:
+        raise RuntimeError(
+            "FILEVAULT_JWT_SECRET must be at least 32 characters in "
+            "production.")
+    if "*" in ALLOWED_ORIGINS:
+        raise RuntimeError(
+            "FILEVAULT_ALLOWED_ORIGINS must not contain '*' in production.")

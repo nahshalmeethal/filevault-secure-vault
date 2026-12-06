@@ -2,12 +2,12 @@
 
 > A secure file vault with FastAPI backend, AES-256-GCM encryption, JWT login, TOTP two-factor auth, password-protected share links, file versioning and live sync — a website, nothing to install
 
-**Version: v2.0.1** · MIT License
+**Version: v2.1.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v2.0.1-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v2.1.0-brightgreen)](README.md)
 
 ---
 
@@ -22,6 +22,8 @@
 - [How It Works](#how-it-works)
 - [Usage Guide](#usage-guide)
 - [API Documentation](#api-documentation)
+- [Deployment](#-deployment)
+- [Security](#-security)
 - [Project Structure](#project-structure)
 - [Changelog](#changelog)
 - [Future Enhancements](#future-enhancements)
@@ -107,7 +109,7 @@ In an era where data breaches are common, FileVault gives you:
 - **HTML / CSS / JavaScript** — web app, served by the backend
 - **WebCrypto API** — optional browser-side encryption (AES-GCM)
 
-> **Note:** v2.0.1 ships a minimal working web frontend. A full React
+> **Note:** v2.1.0 ships a minimal working web frontend. A full React
 > frontend (as in the original plan) is a later step — see
 > [Future Enhancements](#future-enhancements).
 
@@ -190,13 +192,15 @@ In an era where data breaches are common, FileVault gives you:
    - Account password hashes (never plain passwords)
    ```
 
-### Client-Side Encryption (optional)
+### Client-Side Encryption (the Default Since v2.1.0)
 
-Tick **"Encrypt in my browser first"** when uploading, and the file is
-encrypted in your browser with WebCrypto (same AES-256-GCM layout as
-the server) before it is sent. The server stores that blob as-is and
-returns it untouched on download — your browser decrypts it. The
-server never sees the plain file.
+Uploads are encrypted in your browser first, with WebCrypto (same
+AES-256-GCM layout as the server), before they are sent. The checkbox
+is ticked by default — the server never sees the plain file. Untick
+it to let the server encrypt the file instead (the fallback from
+earlier versions). Either way the server stores the blob as-is for
+browser-encrypted files and returns it untouched on download — your
+browser decrypts it.
 
 ### Share Links
 
@@ -214,16 +218,36 @@ share password — never your file password, and never an account.
 ✅ **Tamper Resistance** — wrong password or changed file = failed decrypt
 ✅ **One-time backup codes** — each backup code works once, then is consumed
 
-### Honest Limits (v2.0.0)
+### Hardening (v2.1.0)
 
-- Server-side encryption is the default. Client-side (browser)
-  encryption is available as an opt-in per upload — it is not the
-  default, because the file password still has to be typed in the
-  browser either way.
+- **Security headers** on every response — HSTS, `nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a
+  Content-Security-Policy, and a Permissions-Policy.
+- **Rate limiting** — login / register / 2FA: 10 attempts per IP per
+  minute; share downloads: 20 per IP per minute. Over the limit the
+  server answers `429 Too Many Requests` with a `Retry-After`
+  header. (In-memory, per process — for real traffic, put Caddy or
+  a CDN in front.)
+- **Production needs a real secret** — with `FILEVAULT_ENV=production`
+  the server refuses to start unless `FILEVAULT_JWT_SECRET` is set
+  and at least 32 characters. The dev default is refused.
+- **CORS is locked down** — only the exact origins in
+  `FILEVAULT_ALLOWED_ORIGINS` (no wildcard anywhere).
+- **Upload limits** — max file size is configurable
+  (`FILEVAULT_MAX_UPLOAD_MB`, default 100 MB); oversized uploads get
+  `413`, empty uploads get `400`.
+
+### Honest Limits (v2.1.0)
+
+- Client-side (browser) encryption is now the default, but the file
+  password still has to be typed in the browser either way.
 - Live sync is **in-process** (single uvicorn worker). With multiple
   workers a message broker would be needed.
-- The web UI uses plain HTTP on localhost only — never expose it on a
-  network without HTTPS.
+- The rate limiter is in-memory per process — it stops casual
+  guessing, not a distributed flood.
+- No live deployment exists yet — the deployment configs in
+  [Deployment](#-deployment) are ready to use, but nobody has
+  deployed them. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ### Threat Model
 
@@ -276,7 +300,15 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 Backend runs at: `http://127.0.0.1:8000`
 
 > **Set a JWT secret in production:**
-> `FILEVAULT_JWT_SECRET=your-long-random-secret uvicorn app.main:app ...`
+> `FILEVAULT_JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))") uvicorn app.main:app ...`
+> With `FILEVAULT_ENV=production` the server will not start at all
+> without a real secret (32+ characters).
+
+### Step 2b: Environment Variables (Optional)
+
+Copy `.env.example` to `.env` and edit it — secret, allowed origins,
+upload limit, rate limits, database URL. See
+[DEPLOYMENT.md](DEPLOYMENT.md) for the full table.
 
 ### Step 3: Open the App
 
@@ -293,7 +325,7 @@ python3 tests/run_tests.py
 
 This starts a test server, migrates sample v1.1.0 data, registers
 users, and tests auth, 2FA, versioning, sharing, client-side
-encryption and live sync. All checks must pass (55 in v2.0.1).
+encryption, live sync and the v2.1.0 hardening checks. All checks must pass (65 in v2.1.0).
 
 ### Upgrading from v1.1.0
 
@@ -324,9 +356,11 @@ Log in   → get a JWT token (valid 24 hours)
 ### 2. File Upload
 
 ```
-Choose file → enter a file password → Encrypt (AES-256-GCM)
-→ Save encrypted blob + metadata → Return file ID
+Choose file → enter a file password → Encrypt in your browser
+(WebCrypto, AES-256-GCM — on by default) → Send the encrypted blob
+→ Save blob + metadata → Return file ID
 Same name as an existing file? → it becomes a new version
+Unticked the box? → the server encrypts the file instead.
 ```
 
 ### 3. File Download
@@ -484,18 +518,62 @@ WebSocket /ws?token=<JWT>
 
 ---
 
+
+## 🚀 Deployment
+
+FileVault is ready to host — free, secure, and open source. **Nothing
+is deployed yet.** Pick a path in [DEPLOYMENT.md](DEPLOYMENT.md):
+
+| Path | Card? | Always on? | Best for |
+|---|---|---|---|
+| **Render Free** (recommended) | ❌ No | ❌ Sleeps after 15 min idle | A demo link in 10 minutes |
+| **Oracle Always Free VM** | ✅ Yes (sign-up) | ✅ Yes | A real, always-on personal vault |
+| **Docker + Caddy** (own server) | — | ✅ Yes | Full control |
+| **Fly.io** | ✅ Yes ($5/mo credit) | ⚠️ Sleeps unless paid | Small always-on app |
+
+- **Render Free + Neon Postgres** is the recommended free path:
+  Render needs no card, Neon (free Postgres) keeps the database
+  alive when Render's disk does not.
+- **Docker:** `docker compose up -d --build` (Caddy gives free
+  automatic HTTPS). See `Dockerfile`, `docker-compose.yml`,
+  `Caddyfile`, `render.yaml`, `fly.toml`.
+- **Database:** SQLite by default; set `FILEVAULT_DATABASE_URL` to
+  a `postgres://` URL for Postgres (needs `psycopg`).
+
+---
+
+## 🛡️ Security
+
+- **Security headers** on every response, **rate limiting** on auth
+  and share downloads, **CORS locked to exact origins**, and a
+  **real JWT secret required in production** — see
+  [Hardening (v2.1.0)](#hardening-v210) above.
+- Full threat model, what is and is not protected, and how to report
+  a vulnerability: see [SECURITY.md](SECURITY.md).
+- **Before you deploy:** `FILEVAULT_ENV=production`, a long random
+  `FILEVAULT_JWT_SECRET`, your exact domain in
+  `FILEVAULT_ALLOWED_ORIGINS`, HTTPS on, and backups of the data
+  volume.
+
+---
+
 ## 📁 Project Structure
 
 ```
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v2.0.1) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v2.1.0) + WebSocket /ws
 │   │   ├── core/
-│   │   │   ├── config.py        # Settings, storage paths, JWT
+│   │   │   ├── config.py        # Settings, JWT, CORS, limits
+│   │   │   │                      (validates production config)
+│   │   │   ├── headers.py       # Security headers middleware
+│   │   │   ├── ratelimit.py     # In-memory rate limiting
 │   │   │   ├── crypto.py        # AES-256-GCM + secure delete
-│   │   │   ├── database.py      # SQLite models (users, files,
-│   │   │   │                      versions, shares, audit log)
+│   │   │   ├── database.py      # SQLite (default) or Postgres
+│   │   │   │                      (via FILEVAULT_DATABASE_URL)
+│   │   │   │                      Models: users, files, versions,
+│   │   │   │                      shares, audit log
 │   │   │   ├── security.py      # User accounts, JWT, TOTP 2FA
 │   │   │   ├── storage.py       # DB-backed metadata, versions,
 │   │   │   │                      shares, audit log
@@ -514,7 +592,15 @@ filevault-secure-vault/
 │   ├── app.js                   # Login, upload, WebCrypto, WebSocket
 │   └── styles/app.css           # Dark theme
 ├── tests/
-│   └── run_tests.py             # End-to-end API tests (55 checks)
+│   └── run_tests.py             # End-to-end API tests (65 checks)
+├── Dockerfile                 # Python 3.12-slim, non-root, healthcheck
+├── docker-compose.yml         # Backend + Caddy (automatic HTTPS)
+├── Caddyfile                  # Reverse proxy config
+├── render.yaml                # Render Free deployment
+├── fly.toml                   # Fly.io deployment
+├── .env.example               # All settings, with comments
+├── DEPLOYMENT.md              # Free hosting guide
+├── SECURITY.md                # Threat model + reporting
 ├── LICENSE
 ├── .gitignore
 └── README.md
@@ -523,6 +609,33 @@ filevault-secure-vault/
 ---
 
 ## 📝 Changelog
+
+### v2.1.0 (backend hardening + free hosting ready)
+
+- **Security headers** on every response — HSTS, nosniff, frame
+  deny, referrer, Content-Security-Policy, Permissions-Policy.
+- **Rate limiting** — auth endpoints (login / register / 2FA)
+  10/min per IP, share downloads 20/min per IP; `429` +
+  `Retry-After` when hit.
+- **Production needs a real JWT secret** — `FILEVAULT_ENV=production`
+  refuses to start without a 32+ character `FILEVAULT_JWT_SECRET`.
+- **CORS locked down** — only `FILEVAULT_ALLOWED_ORIGINS`, no
+  wildcard anywhere.
+- **Upload limits** — configurable max size (`FILEVAULT_MAX_UPLOAD_MB`,
+  default 100 MB); oversized uploads get `413`, empty uploads `400`.
+- **Client-side encryption is now the DEFAULT** — the upload box is
+  ticked by default, so the server never sees plain files unless
+  the user unticks it. Server-side encryption stays as fallback.
+- **Optional Postgres** — set `FILEVAULT_DATABASE_URL` to a
+  `postgres://` URL (needs `psycopg`); SQLite stays the default.
+- **Free hosting, ready to deploy** — `Dockerfile` (non-root,
+  healthcheck), `docker-compose.yml` + `Caddyfile` (automatic
+  HTTPS), `render.yaml` (Render Free, no card), `fly.toml`
+  (Fly.io, card needed for the $5 credit), `DEPLOYMENT.md` guide
+  and `SECURITY.md`. **Nothing is deployed yet** — these are
+  ready-to-use configs.
+- **Tests:** `tests/run_tests.py` now has **65 checks, all passing**
+  (was 55 in v2.0.1).
 
 ### v2.0.1 (website only)
 

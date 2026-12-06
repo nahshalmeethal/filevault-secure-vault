@@ -1,10 +1,10 @@
-"""FileVault v2.0.1 end-to-end tests — runs the real API over HTTP.
+"""FileVault v2.1.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
   0. migration: v1.1.0 JSON data (users.json + metadata + audit.jsonl)
      is imported into SQLite by scripts/migrate_json_to_db.py
-  1. health (v2.0.1), auth, JWT, unauthenticated access rejected
+  1. health (v2.1.0), auth, JWT, unauthenticated access rejected
   2. upload / list / download round-trip, wrong password rejected,
      per-user isolation, secure delete, audit log via the API
   3. 2FA (Enhancement 4): setup, enable, login requires 2FA, code
@@ -19,6 +19,10 @@ checks, in order:
   7. real-time sync (Enhancement 6): WebSocket gets a file_changed
      event on upload
   8. Website: frontend served
+  9. Hardening (v2.1.0): security headers, rate limits on auth and
+     share downloads, upload size/empty checks, client-side
+     encryption on by default in the frontend, production JWT
+     secret validation, Postgres engine path
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -67,6 +71,21 @@ def req(method, path, body=None, token=None, headers=None):
             return e.code, raw
 
 
+def raw_req(method, path, body=None, token=None):
+    """Like req(), but also returns the response headers."""
+    data = json.dumps(body).encode() if body is not None else None
+    h = {"Content-Type": "application/json"} if data is not None else {}
+    if token:
+        h["Authorization"] = f"Bearer {token}"
+    r = urllib.request.Request(BASE + path, data=data, headers=h,
+                               method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=10) as resp:
+            return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
+    except urllib.error.HTTPError as e:
+        return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read()
+
+
 def multipart_upload(token, content, filename, password,
                      extra_fields=None):
     import uuid
@@ -88,8 +107,15 @@ def multipart_upload(token, content, filename, password,
         BASE + "/api/files/upload", data=body, method="POST",
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}",
                  "Authorization": f"Bearer {token}"})
-    with urllib.request.urlopen(r, timeout=10) as resp:
-        return resp.status, json.loads(resp.read())
+    try:
+        with urllib.request.urlopen(r, timeout=10) as resp:
+            return resp.status, json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return e.code, raw
 
 
 def download(token, file_id, password, version=None):
@@ -180,6 +206,10 @@ def main():
     env = dict(os.environ)
     env["FILEVAULT_STORAGE"] = os.path.join(tmp, "storage")
     env["FILEVAULT_JWT_SECRET"] = "test-secret-for-v2-only"
+    # Hardening (v2.1.0): small limits so the tests can hit them fast.
+    env["FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE"] = "30"
+    env["FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE"] = "20"
+    env["FILEVAULT_MAX_UPLOAD_MB"] = "1"
     backend = os.path.join(os.path.dirname(__file__), "..", "backend")
     venv_py = "/tmp/fv2-venv/bin/python"
     py = venv_py if os.path.exists(venv_py) else sys.executable
@@ -196,7 +226,7 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v2.0.1", s == 200 and body.get("version") == "2.0.1",
+        check("health v2.1.0", s == 200 and body.get("version") == "2.1.0",
               str(body))
 
         s, _ = req("GET", "/api/files")
@@ -427,6 +457,105 @@ def main():
         check("deleted file is gone from the list",
               s == 200 and all(f["file_id"] != fid for f in files),
               str(files))
+
+        # --- Hardening (v2.1.0) ------------------------------------
+        # Security headers on the API and on the web frontend.
+        _need = ["strict-transport-security", "x-content-type-options",
+                 "x-frame-options", "referrer-policy",
+                 "content-security-policy"]
+        s, h, _ = raw_req("GET", "/api/health")
+        check("security headers on API",
+              s == 200 and all(k in h for k in _need),
+              f"status={s} headers={sorted(h)}")
+        s, h, html = raw_req("GET", "/")
+        check("security headers on frontend",
+              s == 200 and all(k in h for k in _need)
+              and h.get("x-frame-options") == "DENY"
+              and "frame-ancestors 'none'" in h.get(
+                  "content-security-policy", ""),
+              f"status={s}")
+        # Client-side encryption is ON by default in the frontend.
+        check("frontend encrypts in browser by default",
+              b'id="clientEncrypt"' in html
+              and b"clientEncrypt\" type=\"checkbox\" class=\"check\" checked"
+              in html,
+              "checkbox present and checked")
+
+        # Upload limits (test server caps uploads at 1 MB).
+        s, big = multipart_upload(token, b"x" * (2 * 1024 * 1024),
+                                  "too-big.bin", "FilePass123!")
+        check("oversized upload rejected (413)",
+              s == 413, f"status={s} {big}")
+        s, empty = multipart_upload(token, b"", "empty.txt",
+                                    "FilePass123!")
+        check("empty upload rejected (400)",
+              s == 400, f"status={s} {empty}")
+
+        # Rate limiting: hammer the login endpoint — after the
+        # per-minute limit, the server must answer 429, not 401.
+        _statuses = []
+        for _ in range(30):
+            _s, _b = req("POST", "/api/auth/login",
+                         {"username": "alice", "password": "wrongpass"})
+            _statuses.append(_s)
+        check("auth rate limit returns 429",
+              429 in _statuses, f"statuses={sorted(set(_statuses))}")
+
+        # Rate limiting on share downloads (uses the revoked token:
+        # the limiter runs before the handler, so 429 still applies).
+        _statuses = []
+        for _ in range(25):
+            _s, _b = req("POST", f"/s/{share_token}/download",
+                         {"password": "wrong-share-pass"})
+            _statuses.append(_s)
+        check("share download rate limit returns 429",
+              429 in _statuses, f"statuses={sorted(set(_statuses))}")
+
+        # Production refuses to start without a real JWT secret.
+        _backend = os.path.join(os.path.dirname(__file__), "..", "backend")
+        _prod_env = dict(os.environ)
+        _prod_env["FILEVAULT_ENV"] = "production"
+        _prod_env["FILEVAULT_STORAGE"] = os.path.join(tmp, "prod-storage")
+        _prod_env.pop("FILEVAULT_JWT_SECRET", None)
+        _p = subprocess.run(
+            [py, "-c", "from app.main import app"],
+            cwd=_backend, env=_prod_env,
+            capture_output=True, text=True, timeout=30)
+        check("production without JWT secret fails startup",
+              _p.returncode != 0 and "FILEVAULT_JWT_SECRET" in _p.stderr,
+              f"rc={_p.returncode} err={_p.stderr.strip()[-120:]}")
+        _prod_env["FILEVAULT_JWT_SECRET"] = (
+            "a" * 40)  # long random secret, production OK
+        _p = subprocess.run(
+            [py, "-c", "from app.main import app; print(app.version)"],
+            cwd=_backend, env=_prod_env,
+            capture_output=True, text=True, timeout=30)
+        check("production with a long JWT secret starts",
+              _p.returncode == 0 and "2.1.0" in _p.stdout,
+              f"rc={_p.returncode} out={_p.stdout.strip()}")
+
+        # Postgres engine path: DATABASE_URL=postgres:// resolves to
+        # the psycopg driver without touching a real server. If
+        # psycopg is not installed in this environment the check is
+        # skipped (it is an optional dependency).
+        _pg_env = dict(os.environ)
+        _pg_env["FILEVAULT_DATABASE_URL"] = (
+            "postgresql://user:pass@localhost:5432/fv")
+        _pg_env["FILEVAULT_STORAGE"] = os.path.join(tmp, "pg-storage")
+        _p = subprocess.run(
+            [py, "-c",
+             "from app.core.database import DATABASE_URL; "
+             "print(DATABASE_URL)"],
+            cwd=_backend, env=_pg_env,
+            capture_output=True, text=True, timeout=30)
+        if "No module named" in _p.stderr and "psycopg" in _p.stderr:
+            print("SKIP  postgres engine check (psycopg not installed)")
+        else:
+            check("postgres DATABASE_URL uses psycopg driver",
+                  _p.returncode == 0 and _p.stdout.strip().startswith(
+                      "postgresql+psycopg://"),
+                  f"rc={_p.returncode} out={_p.stdout.strip()} "
+                  f"err={_p.stderr.strip()[-120:]}")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

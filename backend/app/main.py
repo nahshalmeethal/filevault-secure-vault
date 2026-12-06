@@ -1,13 +1,20 @@
-"""FileVault API — FastAPI entry point (v2.0.1).
+"""FileVault API — FastAPI entry point (v2.1.0).
 
-v2.0.0 completes every remaining enhancement:
-  - Enhancement 2: SQLite database (SQLAlchemy) — users, files,
-    versions, shares, audit log
-  - Enhancement 3: password-protected share links (/s/<token>)
-  - Enhancement 4: TOTP two-factor auth + backup codes
-  - Enhancement 5: file versioning
-  - Enhancement 6: real-time sync over WebSocket (/ws)
-  - Client-side WebCrypto encryption option in the frontend
+v2.1.0 — backend hardening + free hosting ready:
+  - Security headers on every response (HSTS, nosniff, frame deny,
+    referrer, CSP) — see core/headers.py
+  - Rate limiting on auth endpoints and share downloads — see
+    core/ratelimit.py
+  - Production needs a real JWT secret: FILEVAULT_ENV=production
+    with no (or a short) FILEVAULT_JWT_SECRET fails startup
+  - CORS locked to FILEVAULT_ALLOWED_ORIGINS (no wildcard)
+  - Upload size limit is configurable (FILEVAULT_MAX_UPLOAD_MB,
+    default 100 MB)
+  - Client-side WebCrypto encryption is now the DEFAULT for uploads
+    in the web frontend; server-side encryption is the fallback
+  - Optional Postgres: set FILEVAULT_DATABASE_URL (SQLite default)
+  - Deployment files: Dockerfile, docker-compose.yml (Caddy),
+    render.yaml, fly.toml — see DEPLOYMENT.md
 
 Run:  uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 Docs: http://127.0.0.1:8000/docs
@@ -19,13 +26,21 @@ from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.core.config import JWT_ALGORITHM, JWT_SECRET
+from app.core.config import (
+    ALLOWED_ORIGINS, JWT_ALGORITHM, JWT_SECRET,
+    validate_production_config,
+)
 from app.core.database import db_session, init_db
+from app.core.headers import SecurityHeadersMiddleware
 from app.core.security import get_user
 from app.core.sync import manager
 from app.routes import auth, files, shares
 
-VERSION = "2.0.1"
+# Fail fast in production with a missing or weak JWT secret, before
+# the server starts accepting requests.
+validate_production_config()
+
+VERSION = "2.1.0"
 
 app = FastAPI(
     title="FileVault API",
@@ -33,11 +48,14 @@ app = FastAPI(
     version=VERSION,
 )
 
-# CORS — locked to the local frontend by default. In production,
-# list the exact origins instead of "*".
+# Security headers on every response (API + web frontend).
+app.add_middleware(SecurityHeadersMiddleware)
+
+# CORS — only the exact origins in FILEVAULT_ALLOWED_ORIGINS.
+# No wildcard anywhere, in any environment.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:8000", "http://localhost:8000"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

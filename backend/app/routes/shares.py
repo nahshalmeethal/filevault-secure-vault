@@ -22,6 +22,7 @@ from ..core import storage
 from ..core.config import FILES_DIR
 from ..core.crypto import decrypt_file_bytes
 from ..core.database import get_db
+from ..core.ratelimit import rate_limit_share
 from ..core.security import verify_user_password
 
 router = APIRouter()
@@ -60,7 +61,8 @@ def share_info(token: str, db: Session = Depends(get_db)):
     }
 
 
-@router.post("/s/{token}/download")
+@router.post("/s/{token}/download",
+             dependencies=[Depends(rate_limit_share)])
 def share_download(token: str, body: ShareDownloadRequest,
                    db: Session = Depends(get_db)):
     share = _live_share(token, db)

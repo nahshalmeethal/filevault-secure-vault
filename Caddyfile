@@ -1,0 +1,19 @@
+# FileVault — Caddy reverse proxy (v2.1.0)
+# Serves the backend over HTTPS with a free automatic certificate
+# (Let's Encrypt). Set DOMAIN in .env, e.g. vault.example.com.
+# For plain local testing without a domain, use http://localhost:8000
+# directly against the backend instead — Caddy needs a real domain
+# for automatic HTTPS.
+{$DOMAIN}
+
+reverse_proxy backend:8000
+
+# Security headers are also set by the backend itself; these are a
+# second layer at the proxy, in case the backend is ever bypassed.
+header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "no-referrer"
+    -Server
+}

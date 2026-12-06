@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..core import security
 from ..core.database import get_db
+from ..core.ratelimit import rate_limit_auth
 from ..core.storage import audit
 
 router = APIRouter()
@@ -67,7 +68,8 @@ def _qr_png_base64(uri: str) -> str | None:
 
 
 @router.post("/register", response_model=AuthResponse,
-             status_code=status.HTTP_201_CREATED)
+             status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(rate_limit_auth)])
 def register(body: AuthRequest, db: Session = Depends(get_db)):
     try:
         user = security.create_user(body.username, body.password, db)
@@ -78,7 +80,7 @@ def register(body: AuthRequest, db: Session = Depends(get_db)):
     return {**user, "totp_enabled": False}
 
 
-@router.post("/login")
+@router.post("/login", dependencies=[Depends(rate_limit_auth)])
 def login(body: AuthRequest, db: Session = Depends(get_db)):
     user = security.authenticate_user(body.username, body.password, db)
     if not user:
@@ -93,7 +95,8 @@ def login(body: AuthRequest, db: Session = Depends(get_db)):
             "token_type": "bearer"}
 
 
-@router.post("/login/2fa", response_model=TokenResponse)
+@router.post("/login/2fa", response_model=TokenResponse,
+             dependencies=[Depends(rate_limit_auth)])
 def login_2fa(body: TwoFactorLoginRequest, db: Session = Depends(get_db)):
     username = body.username.strip().lower()
     ok = False

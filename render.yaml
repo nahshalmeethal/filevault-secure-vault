@@ -1,0 +1,35 @@
+# FileVault — Render Free deployment (v2.1.0)
+# Recommended free path: no card needed.
+# Push this repo to GitHub, then in Render: New > Web Service >
+# pick this repo > Render reads this file.
+#
+# Honest limits of the Render free tier:
+# - The service SLEEPS after 15 minutes with no traffic, and the
+#   first request after that takes ~30-60 seconds to wake it up.
+# - The filesystem is EPHEMERAL: files uploaded to the free
+#   instance's disk are lost on redeploy/restart. That is why the
+#   free path below uses Neon free Postgres for the database, and
+#   why uploaded file blobs should be treated as temporary on
+#   Render free. For data that must survive, use the Oracle
+#   Always Free VM path in DEPLOYMENT.md instead.
+services:
+  - type: web
+    name: filevault
+    env: python
+    region: singapore
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: >-
+      uvicorn app.main:app --host 0.0.0.0 --port $PORT --app-dir backend
+    envVars:
+      - key: FILEVAULT_ENV
+        value: production
+      - key: FILEVAULT_JWT_SECRET
+        generateValue: true
+      - key: FILEVAULT_ALLOWED_ORIGINS
+        sync: false # set to https://<your-service>.onrender.com
+      # Optional: free Postgres from Neon (neon.tech) so the
+      # database survives restarts. Create a free Neon project,
+      # then set this to its connection string.
+      - key: FILEVAULT_DATABASE_URL
+        sync: false

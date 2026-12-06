@@ -1,0 +1,16 @@
+# Files that never go into the Docker image.
+.git/
+.github/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+backend/storage/
+*.enc
+*.enc.tmp
+tests/
+*.md
+!README.md
+node_modules/
+.DS_Store

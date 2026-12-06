@@ -41,7 +41,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..core import storage
-from ..core.config import FILES_DIR, MAX_UPLOAD_BYTES
+from ..core.config import FILES_DIR, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB
 from ..core.crypto import decrypt_file_bytes, encrypt_file_bytes, secure_delete
 from ..core.database import ShareLink, get_db
 from ..core.security import get_current_user, hash_user_password
@@ -99,10 +99,15 @@ async def upload_file(
             detail="File password must be at least 8 characters.",
         )
     data = await file.read()
+    if not data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty.",
+        )
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="File is larger than the 100 MB limit.",
+            detail=f"File is larger than the {MAX_UPLOAD_MB} MB limit.",
         )
     filename = _safe_filename(file.filename or "file")
     existing = storage.find_by_filename(current["username"], filename, db)

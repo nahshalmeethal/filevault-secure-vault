@@ -13,8 +13,14 @@ The database file lives at <storage>/filevault.db. Encrypted file blobs
 stay on disk under <storage>/files/ — only metadata lives in the DB.
 A migration script (backend/scripts/migrate_json_to_db.py) imports any
 existing v1.1.0 JSON data into these tables.
+
+Postgres (optional, v2.1.0): set FILEVAULT_DATABASE_URL to a
+postgres:// URL and the same tables are created in Postgres instead
+(needs psycopg — see requirements.txt). SQLite stays the default, and
+is the right choice for the free hosting paths in DEPLOYMENT.md.
 """
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,13 +30,32 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
-from .config import STORAGE_DIR
+from .config import DATABASE_URL as CONFIG_DATABASE_URL, STORAGE_DIR
 
-DATABASE_URL = f"sqlite:///{STORAGE_DIR / 'filevault.db'}"
 
-engine = create_engine(
-    DATABASE_URL, connect_args={"check_same_thread": False}
-)
+def resolve_database_url() -> str:
+    """SQLite by default; a postgres:// URL from the environment wins."""
+    url = (CONFIG_DATABASE_URL or "").strip()
+    if not url:
+        return f"sqlite:///{STORAGE_DIR / 'filevault.db'}"
+    if url.startswith("postgres://"):
+        # SQLAlchemy wants the driver named: postgresql+psycopg://
+        return "postgresql+psycopg://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
+DATABASE_URL = resolve_database_url()
+
+if DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(
+        DATABASE_URL, connect_args={"check_same_thread": False}
+    )
+else:
+    # Postgres (or any other URL): connection pooling is handled by
+    # SQLAlchemy; no SQLite-only connect args.
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 Base = declarative_base()
 
