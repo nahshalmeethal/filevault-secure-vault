@@ -1,4 +1,4 @@
-"""VAULT v2.4.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v2.5.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -24,18 +24,21 @@ checks, in order:
      encryption on by default in the frontend, production JWT
      secret validation, Postgres engine path
   10. v2.2.0 — optional 2FA (challenge token, status endpoint,
-      disable with a code), username & password rules, "Are you
-      human?" bot check (register + login after failures),
+      disable with a code), username & password rules,
       appearance customization, any file type / unlimited count /
       1 GB per file, multi-file upload (upload-many), in-app
       firewall (auto-block + manual block, separate servers)
   11. v2.3.0 — minimal multi-page frontend (login / register /
-      2FA / dashboard views, menu, numbered panels), one-way
-      username change (old name locked forever), profile photo
+      2FA / dashboard views, menu, numbered panels), username
+      change (v2.5.0: freed names can be taken again), profile photo
       upload + fetch (2 MB image limit)
   12. v2.3.1 — backend/sql/schema.sql matches the SQLAlchemy
       tables, and scripts/start.sh + scripts/test.sh exist,
       are executable and pass a syntax check
+  13. v2.5.0 — human check removed completely (no endpoint, no
+      box, no honeypot): register + login work with username +
+      password only, even after failed logins; accounts are
+      stored in the database (checked in the SQLite file)
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -224,37 +227,10 @@ def login(username, password):
     return s, body
 
 
-def solve_challenge(base=BASE):
-    """Fetch a human challenge and solve the arithmetic question.
-
-    Returns (challenge_id, answer). The answer is computed from the
-    question text — the server never sends it.
-    """
-    import re as _re
-    global BASE
-    old = BASE
-    BASE = base
-    try:
-        s, body = req("GET", "/api/auth/human-challenge")
-    finally:
-        BASE = old
-    assert s == 200, f"challenge fetch failed: {body}"
-    m = _re.match(r"(\d+) ([\+\-\*]) (\d+) = \?", body["question"])
-    a, op, b = int(m.group(1)), m.group(2), int(m.group(3))
-    answer = {"+": a + b, "-": a - b, "*": a * b}[op]
-    return body["challenge_id"], str(answer)
-
-
 def register_user(username, password, base=BASE, **extra):
-    """Register with a fresh, solved human challenge.
-
-    Waits 2.1 s after the challenge was issued — answers faster
-    than 2 s are rejected as too fast for a human.
-    """
-    cid, answer = solve_challenge(base)
-    time.sleep(2.1)
-    body = {"username": username, "password": password,
-            "challenge_id": cid, "human_answer": answer}
+    """Register with username + password only (v2.5.0: no human
+    check, no challenge, no honeypot — nothing extra needed)."""
+    body = {"username": username, "password": password}
     body.update(extra)
     global BASE
     old = BASE
@@ -380,7 +356,6 @@ def main():
     env["FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE"] = "120"
     env["FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE"] = "20"
     env["FILEVAULT_MAX_UPLOAD_MB"] = "1"
-    env["FILEVAULT_HUMAN_CHECK"] = "on"
     # Main server: firewall limits raised so the rate-limit test
     # (30 failed logins) does not auto-block the test IP. The
     # firewall itself is tested on separate servers, below.
@@ -401,7 +376,7 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v2.4.0", s == 200 and body.get("version") == "2.4.0",
+        check("health v2.5.0", s == 200 and body.get("version") == "2.5.0",
               str(body))
 
         s, _ = req("GET", "/api/files")
@@ -732,45 +707,66 @@ def main():
         check("login works with the new password",
               s == 200 and "access_token" in _, str(_))
 
-        # --- Username change: one way only (v2.3.0) ---
-        s, bob = register_user("bobby", "BobPass123!")
-        check("register bobby for the rename test", s == 201, str(bob))
-        s, bob_tok = login("bobby", "BobPass123!")
-        bob_token = bob_tok.get("access_token", "")
+        # --- Username change (v2.5.0: no lock — freed names
+        #     can be registered again and changed back to) ---
+        s, _b = register_user("nahshal", "NahshalPass1!")
+        check("register nahshal", s == 201, str(_b))
+        s, _tok = login("nahshal", "NahshalPass1!")
+        nahshal_token = _tok.get("access_token", "")
         s, _ = req("POST", "/api/auth/change-username",
-                   {"new_username": "robert", "password": "WrongPass1!"},
-                   token=bob_token)
+                   {"new_username": "anm", "password": "WrongPass1!"},
+                   token=nahshal_token)
         check("username change with wrong password rejected",
               s == 400, f"status={s}")
         s, renamed = req("POST", "/api/auth/change-username",
-                         {"new_username": "robert",
-                          "password": "BobPass123!"},
-                         token=bob_token)
-        check("username change works",
-              s == 200 and renamed.get("username") == "robert"
+                         {"new_username": "anm",
+                          "password": "NahshalPass1!"},
+                         token=nahshal_token)
+        check("username change nahshal -> anm works",
+              s == 200 and renamed.get("username") == "anm"
               and renamed.get("access_token"), str(renamed))
         new_token = renamed.get("access_token", "")
-        s, _ = login("robert", "BobPass123!")
+        s, _ = login("anm", "NahshalPass1!")
         check("login works with the new username",
               s == 200 and "access_token" in _, str(_))
-        s, _ = login("bobby", "BobPass123!")
+        s, _ = login("nahshal", "NahshalPass1!")
         check("login with the old username fails",
               s == 401, f"status={s}")
-        s, _ = register_user("bobby", "BobPass123!")
-        check("old username rejected for new registration",
-              s == 400, f"status={s}")
-        s, avail = req("GET", "/api/auth/username-available?username=bobby")
-        check("old username is not available",
-              s == 200 and avail.get("available") is False, str(avail))
+        s, avail = req("GET", "/api/auth/username-available?username=nahshal")
+        check("freed username is available again",
+              s == 200 and avail.get("available") is True, str(avail))
         s, _ = req("POST", "/api/auth/change-username",
-                   {"new_username": "bobby", "password": "BobPass123!"},
+                   {"new_username": "nahshal", "password": "NahshalPass1!"},
                    token=new_token)
-        check("username cannot be changed back to the old name",
-              s == 400, f"status={s}")
+        check("username can be changed back to the old name",
+              s == 200 and _.get("username") == "nahshal", f"status={s} {_}")
+        back_token = _.get("access_token", "")
+        s, _ = login("nahshal", "NahshalPass1!")
+        check("login works after changing back",
+              s == 200 and "access_token" in _, str(_))
         s, _ = req("POST", "/api/auth/change-username",
-                   {"new_username": "robert", "password": "BobPass123!"},
-                   token=new_token)
+                   {"new_username": "nahshal", "password": "NahshalPass1!"},
+                   token=back_token)
         check("username change to the current name rejected",
+              s == 400, f"status={s}")
+        # A freed name can also be registered again by someone else.
+        s, _b = register_user("freed1", "FreedPass1!")
+        check("register freed1", s == 201, str(_b))
+        s, _tok = login("freed1", "FreedPass1!")
+        freed_token = _tok.get("access_token", "")
+        s, _ = req("POST", "/api/auth/change-username",
+                   {"new_username": "freed2", "password": "FreedPass1!"},
+                   token=freed_token)
+        check("username change freed1 -> freed2 works",
+              s == 200 and _.get("username") == "freed2", f"status={s} {_}")
+        s, _ = register_user("freed1", "FreedPass1!")
+        check("freed username can be registered again",
+              s == 201, f"status={s} {_}")
+        s, _ = login("freed1", "FreedPass1!")
+        check("login works on the re-registered freed name",
+              s == 200 and "access_token" in _, str(_))
+        s, _ = register_user("nahshal", "NahshalPass1!")
+        check("a live username still cannot be registered twice",
               s == 400, f"status={s}")
 
         # --- Profile photo (v2.3.0) ---
@@ -778,16 +774,16 @@ def main():
         png_1x1 = _b64.b64decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8"
             "z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
-        s, av = upload_avatar(new_token, png_1x1, "image/png")
+        s, av = upload_avatar(back_token, png_1x1, "image/png")
         check("avatar upload works",
               s == 200 and av.get("size") == len(png_1x1),
               f"status={s} {av}")
-        s, raw, _h = get_avatar_raw(new_token)
+        s, raw, _h = get_avatar_raw(back_token)
         check("avatar fetch returns the same bytes",
               s == 200 and raw == png_1x1, f"status={s} len={len(raw)}")
-        s, _ = upload_avatar(new_token, b"not an image", "text/plain")
+        s, _ = upload_avatar(back_token, b"not an image", "text/plain")
         check("avatar upload rejects a non-image", s == 400, f"status={s}")
-        s, _ = upload_avatar(new_token,
+        s, _ = upload_avatar(back_token,
                              b"\x89PNG" + b"x" * (2 * 1024 * 1024 + 1),
                              "image/png")
         check("avatar upload rejects a file over 2 MB",
@@ -796,38 +792,31 @@ def main():
         check("avatar fetch with no photo set is 404",
               s == 404, f"status={s}")
 
-        # --- "Are you human?" bot check (v2.2.0) ---
-        s, chal = req("GET", "/api/auth/human-challenge")
-        check("human challenge issued (no answer in the response)",
-              s == 200 and chal.get("challenge_id")
-              and chal.get("question") and "answer" not in chal,
-              str(chal)[:100])
+        # --- No human check (v2.5.0: removed completely) ---
+        s, _ = req("GET", "/api/auth/human-challenge")
+        check("human-challenge endpoint is gone (404)",
+              s == 404, f"status={s}")
+        s, plain = req("POST", "/api/auth/register",
+                       {"username": "plainuser",
+                        "password": "StrongPass1!"})
+        check("register works with no challenge at all",
+              s == 201, f"status={s} {plain}")
         s, _ = req("POST", "/api/auth/register",
-                   {"username": "nohuman", "password": "StrongPass1!"})
-        check("register without a challenge fails", s == 400
-              and "human" in str(_).lower(), f"status={s} {_}")
-        cid, answer = solve_challenge()
-        time.sleep(2.1)
-        s, _ = req("POST", "/api/auth/register",
-                   {"username": "wronghuman", "password": "StrongPass1!",
-                    "challenge_id": cid, "human_answer": "999999"})
-        check("register with a wrong answer fails", s == 400
-              and "human" in str(_).lower(), f"status={s} {_}")
-        s, _ = register_user("honeypotuser", "StrongPass1!",
-                             website="http://spam.example")
-        check("honeypot filled fails registration", s == 400,
+                   {"username": "oldclient", "password": "StrongPass1!",
+                    "challenge_id": "deadbeef", "human_answer": "42"})
+        check("stray challenge fields are ignored, register works",
+              s == 201, f"status={s} {_}")
+        s, tok = login("plainuser", "StrongPass1!")
+        check("login works with no challenge at all",
+              s == 200 and "access_token" in tok, f"status={s}")
+        for _ in range(5):
+            s, _ = login("plainuser", "wrongpass")
+        check("failed logins return 401, not a human check",
+              s == 401 and "human" not in str(_).lower(),
               f"status={s} {_}")
-        cid, answer = solve_challenge()
-        time.sleep(2.1)
-        s, ok_reg = req("POST", "/api/auth/register",
-                        {"username": "humanuser", "password": "StrongPass1!",
-                         "challenge_id": cid, "human_answer": answer})
-        check("register with the right answer succeeds",
-              s == 201, f"status={s} {ok_reg}")
-        s, _ = req("POST", "/api/auth/register",
-                   {"username": "reuseuser", "password": "StrongPass1!",
-                    "challenge_id": cid, "human_answer": answer})
-        check("reusing a challenge id fails", s == 400, f"status={s} {_}")
+        s, tok = login("plainuser", "StrongPass1!")
+        check("login still works after failures, no challenge",
+              s == 200 and "access_token" in tok, f"status={s}")
 
         # --- Appearance customization (v2.2.0) ---
         s, _ = req("GET", "/api/settings/appearance")
@@ -993,7 +982,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "2.4.0" in _p.stdout,
+              _p.returncode == 0 and "2.5.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1022,7 +1011,6 @@ def main():
         # --- Firewall (v2.2.0, separate servers) ---
         # Server 2: auto-block after 5 failed logins, 3-second block.
         fw = start_server(8002, {
-            "FILEVAULT_HUMAN_CHECK": "off",
             "FILEVAULT_FIREWALL_FAILED_LOGIN_LIMIT": "5",
             "FILEVAULT_FIREWALL_RATE_LIMIT_HITS": "1000",
             "FILEVAULT_FIREWALL_BLOCK_SECONDS": "3",
@@ -1054,40 +1042,33 @@ def main():
         finally:
             blk.terminate()
             blk.wait(timeout=10)
-        # Server 4: login needs a human check after 3 failures.
-        hc = start_server(8004, {
-            "FILEVAULT_HUMAN_CHECK": "on",
+        # Server 4: no human check after failed logins (v2.5.0).
+        nh = start_server(8004, {
             "FILEVAULT_FIREWALL_FAILED_LOGIN_LIMIT": "1000",
             "FILEVAULT_FIREWALL_RATE_LIMIT_HITS": "1000",
         })
         try:
             _base4 = "http://127.0.0.1:8004"
-            _s, _b = register_user("humanlogin", "StrongPass1!",
+            _s, _b = register_user("nohuman", "StrongPass1!",
                                    base=_base4)
-            check("human-check server: register works", _s == 201,
+            check("no-human server: register works", _s == 201,
                   f"status={_s} {_b}")
             for _ in range(3):
                 _s, _b = req_on(8004, "POST", "/api/auth/login",
-                                {"username": "humanlogin",
+                                {"username": "nohuman",
                                  "password": "wrongpass"})
-            _s, _b = req_on(8004, "POST", "/api/auth/login",
-                            {"username": "humanlogin",
-                             "password": "StrongPass1!"})
-            check("login after 3 failures needs a human check",
-                  _s == 400 and "human" in str(_b).lower(),
+            check("failed logins are 401, never a human check",
+                  _s == 401 and "human" not in str(_b).lower(),
                   f"status={_s} {_b}")
-            _cid, _ans = solve_challenge(_base4)
-            time.sleep(2.1)
             _s, _b = req_on(8004, "POST", "/api/auth/login",
-                            {"username": "humanlogin",
-                             "password": "StrongPass1!",
-                             "challenge_id": _cid, "human_answer": _ans})
-            check("login with a solved challenge works",
+                            {"username": "nohuman",
+                             "password": "StrongPass1!"})
+            check("login works after failures with no challenge",
                   _s == 200 and "access_token" in _b,
                   f"status={_s} {str(_b)[:80]}")
         finally:
-            hc.terminate()
-            hc.wait(timeout=10)
+            nh.terminate()
+            nh.wait(timeout=10)
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -1097,9 +1078,8 @@ def main():
     _schema = os.path.join(_root, "backend", "sql", "schema.sql")
     _schema_text = open(_schema, encoding="utf-8").read() if os.path.exists(_schema) else ""
     _tables = {"users", "files", "file_versions", "share_links",
-               "audit_log", "appearance_settings", "used_usernames",
-               "user_avatars"}
-    check("schema.sql exists with all 8 tables",
+               "audit_log", "appearance_settings", "user_avatars"}
+    check("schema.sql exists with all 7 tables",
           all(f"CREATE TABLE IF NOT EXISTS {name}" in _schema_text
               for name in _tables),
           f"found={sorted(n for n in _tables if n in _schema_text)}")
@@ -1111,7 +1091,7 @@ def main():
             "SELECT name FROM sqlite_master WHERE type='table'")}
         _cols = {r[0] for r in _con.execute(
             "SELECT name FROM pragma_table_info('users')")}
-        check("schema.sql creates the same 8 tables in SQLite",
+        check("schema.sql creates the same 7 tables in SQLite",
               _db_tables == _tables,
               f"tables={sorted(_db_tables)}")
         check("schema.sql users table has the v2.3.0 columns",
@@ -1120,7 +1100,7 @@ def main():
               f"cols={sorted(_cols)}")
         _con.close()
     except Exception as e:  # noqa: BLE001 - report as a failed check
-        check("schema.sql creates the same 8 tables in SQLite",
+        check("schema.sql creates the same 7 tables in SQLite",
               False, str(e))
         check("schema.sql users table has the v2.3.0 columns",
               False, str(e))
@@ -1150,6 +1130,53 @@ def main():
           and 'id="appTitle">VAULT<' in _html_text
           and 'id="dashTitle">VAULT<' in _html_text,
           "shield + VAULT present")
+
+    # --- v2.5.0 — human check fully removed; accounts in the DB ---
+    _human_files = {
+        "backend/app/routes/auth.py": "auth routes",
+        "backend/app/core/config.py": "config",
+        "backend/app/main.py": "main docstring",
+        "frontend/app.js": "frontend JS",
+        "frontend/index.html": "frontend HTML",
+        "frontend/styles/app.css": "frontend CSS",
+        "README.md": "README",
+        ".env.example": "env example",
+        "DEPLOYMENT.md": "deployment guide",
+    }
+    # Banned markers: the endpoint, module, fields, UI ids and
+    # honeypot — prose saying the check was *removed* is fine.
+    _banned = ("human-challenge", "humancheck", "human_answer",
+               "challenge_id", "honeypot", "HUMAN_CHECK",
+               "fetchHumanChallenge", "humanBox", "humanbox",
+               "regHuman", "loginHuman")
+    _human_left = []
+    for _rel, _label in _human_files.items():
+        _p = os.path.join(_root, _rel)
+        if os.path.exists(_p):
+            _text = open(_p, encoding="utf-8",
+                         errors="ignore").read()
+            _hit = [m for m in _banned if m in _text]
+            if _hit:
+                _human_left.append(f"{_label}: {_hit}")
+    check("no human-check code left in code, frontend or docs",
+          not _human_left and not os.path.exists(
+              os.path.join(_root, "backend", "app", "core",
+                           "humancheck.py")),
+          f"left in: {_human_left}")
+    _db_path = os.path.join(tmp, "storage", "filevault.db")
+    try:
+        import sqlite3
+        _con = sqlite3.connect(_db_path)
+        _db_users = {r[0] for r in _con.execute(
+            "SELECT username FROM users")}
+        _con.close()
+        check("accounts are stored in the database (alice in users)",
+              "alice" in _db_users, f"users={sorted(_db_users)}")
+    except Exception as e:  # noqa: BLE001 - report as a failed check
+        check("accounts are stored in the database (alice in users)",
+              False, str(e))
+    check("no JSON account file exists (no users.json)",
+          not os.path.exists(os.path.join(tmp, "storage", "users.json")))
 
     failed = [r for r in RESULTS if not r[1]]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed.")

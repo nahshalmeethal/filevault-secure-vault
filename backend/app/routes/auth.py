@@ -19,29 +19,19 @@ v2.2.0 — username & password rules (server-side, enforced here):
     character (! @ # $ % ^ & * _ - + =). Each failed rule gets its own
     clear message. Enforced at registration and at password change.
   * GET /api/auth/username-available?username=... for a live check
-    while typing. No profile/username-change endpoint exists, so
-    registration + this endpoint are the whole surface.
+    while typing. POST /api/auth/change-username (v2.3.0) changes
+    it — the old name becomes free and can be taken again.
 
-v2.2.0 — "Are you human?" bot check (core/humancheck.py, built in,
-no external service or API key):
-  * GET /api/auth/human-challenge -> {challenge_id, question}.
-    The answer stays on the server; single-use, 5 minutes.
-  * Registration requires a valid challenge + answer (and rejects
-    a filled honeypot field, and answers faster than 2 seconds).
-  * Login requires it only after 3 failed attempts from the same IP.
-  * FILEVAULT_HUMAN_CHECK=off skips it. A reCAPTCHA / hCaptcha /
-    Turnstile swap-in is documented in humancheck.py — not wired in.
-
-v2.3.0 — username change (one way only):
+v2.3.0 — username change:
   * POST /api/auth/change-username {new_username, password} ->
     {username, access_token}. Needs the account password.
-    The new name must be free AND never used before; the old name
-    is locked forever — it can never be used again by anyone,
-    including the person who gave it up. Files, shares, audit log,
-    appearance and avatar move to the new name. A fresh JWT is
-    returned because the old token names the old username.
-  * GET /api/auth/username-available now also rejects names that
-    were used before and given up, not just live accounts.
+    The new name must be free among live accounts. Files, shares,
+    audit log, appearance and avatar move to the new name. A fresh
+    JWT is returned because the old token names the old username.
+  * v2.5.0 removed the one-way lock: the old name becomes free
+    as soon as it is given up, and can be registered or changed
+    back to. GET /api/auth/username-available only checks live
+    accounts now.
 
 POST /api/auth/register            {username, password} -> 201
 POST /api/auth/login               {username, password} -> JWT, or
@@ -64,7 +54,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..core import firewall, humancheck, security
+from ..core import firewall, security
 from ..core.database import get_db
 from ..core.ratelimit import rate_limit_auth
 from ..core.storage import audit
@@ -77,13 +67,6 @@ class RegisterRequest(BaseModel):
     # validate_password_strength so the error names the exact rule.
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
-    # "Are you human?" (v2.2.0): challenge_id + answer from
-    # GET /api/auth/human-challenge. Required while the check is on.
-    challenge_id: str | None = None
-    human_answer: str | None = None
-    # Honeypot: hidden field humans never fill. If it arrives filled,
-    # the request is from a bot — rejected, no details given.
-    website: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -91,9 +74,6 @@ class LoginRequest(BaseModel):
     # longer usernames or weaker passwords — login must still work.
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
-    # Only needed after 3 failed logins from the same IP.
-    challenge_id: str | None = None
-    human_answer: str | None = None
 
 
 class AuthResponse(BaseModel):
@@ -145,31 +125,10 @@ def _qr_png_base64(uri: str) -> str | None:
         return None
 
 
-@router.get("/human-challenge")
-def human_challenge():
-    """Issue an "Are you human?" challenge (no login needed).
-
-    Returns {challenge_id, question}. The answer is never in the
-    response — it stays on the server. Single-use, 5 minutes.
-    """
-    return humancheck.issue_challenge()
-
-
 @router.post("/register", response_model=AuthResponse,
              status_code=status.HTTP_201_CREATED,
              dependencies=[Depends(rate_limit_auth)])
 def register(body: RegisterRequest, db: Session = Depends(get_db)):
-    # Honeypot first: a filled hidden field means a bot. The error
-    # is deliberately generic — it gives nothing away.
-    if body.website:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="Registration failed. Please prove "
-                                   "you're human and try again.")
-    ok, reason = humancheck.verify_challenge(body.challenge_id,
-                                             body.human_answer)
-    if not ok:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail=humancheck.human_error_message(reason))
     try:
         user = security.create_user(body.username, body.password, db)
     except ValueError as exc:
@@ -189,24 +148,13 @@ def username_available(username: str = Query("", max_length=64),
 def login(body: LoginRequest, request: Request,
           db: Session = Depends(get_db)):
     ip = request.client.host if request.client else "unknown"
-    # After 3 failed logins from this IP, a human check is required
-    # before the password is even tried.
-    if humancheck.login_needs_challenge(ip):
-        ok, reason = humancheck.verify_challenge(body.challenge_id,
-                                                 body.human_answer)
-        if not ok:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=humancheck.human_error_message(reason))
     user = security.authenticate_user(body.username, body.password, db)
     if not user:
-        humancheck.record_failed_login(ip)
         firewall.record_failed_login(ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password.",
         )
-    humancheck.record_successful_login(ip)
     if user.get("requires_2fa"):
         # Step 1 passed — hand out a 5-minute challenge token. The
         # JWT is only issued after the second factor is verified.
@@ -279,12 +227,11 @@ def me(current: dict = Depends(security.get_current_user),
 def change_username_route(body: ChangeUsernameRequest,
                           current: dict = Depends(security.get_current_user),
                           db: Session = Depends(get_db)):
-    """Change a username — one way only (v2.3.0).
+    """Change a username (v2.5.0: no one-way lock).
 
-    Needs the account password. The old name is locked forever:
-    it can never be used again, by anyone, including the person
-    who gave it up. Returns the new name plus a fresh JWT, because
-    the old token names the old username.
+    Needs the account password. The old name becomes free and can
+    be taken again by anyone. Returns the new name plus a fresh
+    JWT, because the old token names the old username.
     """
     try:
         new_name = security.change_username(current["username"],

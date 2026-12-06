@@ -199,7 +199,6 @@ environment variable — no code change.
 | `FILEVAULT_MAX_UPLOAD_MB` | No | `1024` | Max upload size in MB (1 GB per file) |
 | `FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE` | No | `10` | Login/register/2FA attempts per IP/min |
 | `FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE` | No | `20` | Share downloads per IP/min |
-| `FILEVAULT_HUMAN_CHECK` | No | `on` | "Are you human?" check on register (off skips it) |
 | `FILEVAULT_BLOCKED_IPS` | No | — | IPs that always get 403 (comma-separated) |
 | `FILEVAULT_ALLOWED_IPS` | No | — | When set, ONLY these IPs can reach the API |
 | `FILEVAULT_FIREWALL_BLOCK_SECONDS` | No | `3600` | Auto-block duration (1 hour) |

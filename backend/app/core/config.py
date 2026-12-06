@@ -19,10 +19,6 @@ Environment variables:
                            per IP per minute (default: 10)
   FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE  share download limit
                            per IP per minute (default: 20)
-  FILEVAULT_HUMAN_CHECK  "on" (default) or "off" — the built-in
-                           "Are you human?" check on registration
-                           (and on login after 3 failed attempts
-                           from the same IP). See core/humancheck.py.
   FILEVAULT_BLOCKED_IPS   comma-separated IPs that always get 403
   FILEVAULT_ALLOWED_IPS   comma-separated IPs; when set, ONLY these
                            IPs can reach the API. See core/firewall.py.
@@ -83,13 +79,6 @@ RATE_LIMIT_AUTH_PER_MINUTE = int(
     os.environ.get("FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE", "10"))
 RATE_LIMIT_SHARE_PER_MINUTE = int(
     os.environ.get("FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE", "20"))
-
-# "Are you human?" bot check (v2.2.0) — on by default for
-# registration. Set FILEVAULT_HUMAN_CHECK=off to skip it.
-HUMAN_CHECK_ENABLED = (
-    os.environ.get("FILEVAULT_HUMAN_CHECK", "on").strip().lower()
-    not in {"off", "false", "0", "no"})
-
 
 def _ip_list(value: str) -> list:
     return [ip.strip() for ip in value.split(",") if ip.strip()]

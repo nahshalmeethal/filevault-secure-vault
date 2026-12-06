@@ -217,14 +217,3 @@ footer { text-align: center; padding: 16px; font-size: 13px; }
 }
 .swatch.selected { border-color: var(--text); }
 
-/* Honeypot: hidden from humans, visible to bots that fill everything. */
-.honeypot { position: absolute; left: -9999px; top: -9999px; height: 1px; overflow: hidden; }
-.honeypot input { height: 1px; }
-
-/* "Are you human?" box. */
-.humanbox {
-  border: 1px solid var(--border-strong); border-radius: var(--radius);
-  padding: 16px; margin: 0 0 var(--s3); text-align: left;
-}
-.humanbox p { margin: 0 0 12px; font-size: 14px; }
-.humanbox label { margin-bottom: 0; }

@@ -1,5 +1,16 @@
 """VAULT API — FastAPI entry point (v2.4.0).
 
+v2.5.0 — human check removed + permanent storage:
+  - No human verification anywhere: no challenge endpoint,
+    no box on register/login. Register and login
+    work with username + password only (rate limiting and the
+    in-app firewall still apply).
+  - Accounts live in the database: SQLite by default, or Postgres
+    when FILEVAULT_DATABASE_URL is set. On Render free, set a
+    real Postgres URL or accounts are lost on redeploy — the
+    local disk is temporary. File blobs still live on disk under
+    storage/files/.
+
 v2.4.0 — jet black + gold armor redesign (Look A, chosen by Nahshal):
   - Brand is VAULT, full caps, centred, with a gold shield mark.
     Jet black (#000) + gold (#c9a227) is the default look; blue is
@@ -13,8 +24,7 @@ v2.3.0 — minimal multi-page frontend redesign:
   - Landing page is just a login page: app name, username,
     password, Log in / Register. Nothing else.
   - Register is its own page (username, password rules checklist,
-    "Are you human?" box, back to log in). After registering you
-    return to the login page.
+    back to log in). After registering you return to the login page.
   - Dashboard after login (2FA on its own minimal screen when on):
     slim top bar with a Menu button — Customize, Recently added
     files, All files, Upload, Settings, Log out. "Recently added
@@ -26,12 +36,12 @@ v2.3.0 — minimal multi-page frontend redesign:
     lots of empty space, one accent, no gradients, no shadows,
     no emoji in the UI. Dark minimal by default; appearance
     customization from v2.2.0 still works from Settings.
-  - Backend: POST /api/auth/change-username (one-way username
-    change, old name locked forever) and POST/GET
+  - Backend: POST /api/auth/change-username (username change;
+    a freed name can be taken again since v2.5.0) and POST/GET
     /api/settings/avatar (profile photo) are new in v2.3.0.
 
 v2.3.1 — SQL schema + shell scripts + README fixes:
-  - backend/sql/schema.sql mirrors database.py (all 8 tables).
+  - backend/sql/schema.sql mirrors database.py (all 7 tables).
   - scripts/start.sh and scripts/test.sh (Shell) for setup, start
     and tests. README reviewed line by line and fixed.
 
@@ -48,10 +58,6 @@ v2.2.0 — optional 2FA + fully customizable website + account rules
     case-insensitively; GET /api/auth/username-available.
     Password rules: 8+ chars, a letter, a number, a special char.
     Both enforced server-side at register + password change.
-  - "Are you human?" bot check built in (no external service):
-    GET /api/auth/human-challenge; required on register and on
-    login after 3 failed attempts from the same IP. Honeypot field
-    + 2-second minimum time. FILEVAULT_HUMAN_CHECK=off skips it.
   - Uploads: ANY file type, UNLIMITED number of files per user.
     Per-file size limit is now 1 GB by default
     (FILEVAULT_MAX_UPLOAD_MB, default 1024, configurable).
@@ -101,7 +107,7 @@ from app.routes import auth, files, settings, shares
 # the server starts accepting requests.
 validate_production_config()
 
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 
 app = FastAPI(
     title="VAULT API",

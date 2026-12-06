@@ -20,11 +20,6 @@
       <label>Password <input id="password" type="password" autocomplete="current-password" placeholder="Password"></label>
       <p id="loginMsg" class="ok"></p>
       <p id="authError" class="error"></p>
-      <div id="humanBox" class="humanbox hidden">
-        <p>Are you human? <span id="humanQuestion"></span></p>
-        <label>Your answer <input id="humanAnswer" inputmode="numeric" placeholder="e.g. 12"></label>
-        <button id="humanRefreshBtn" type="button" class="ghost">New question</button>
-      </div>
       <button id="loginBtn" type="button">Log in</button>
       <button id="registerGoBtn" type="button" class="ghost">Register</button>
     </div>
@@ -44,16 +39,6 @@
         <li data-rule="number">At least one number</li>
         <li data-rule="special">At least one special character (! @ # $ % ^ &amp; * _ - + =)</li>
       </ul>
-      <!-- Honeypot: hidden from humans (see app.css .honeypot). A bot
-           that fills every field trips it and registration fails. -->
-      <div class="honeypot" aria-hidden="true">
-        <label>Website <input id="honeypot" type="text" tabindex="-1" autocomplete="off"></label>
-      </div>
-      <div id="regHumanBox" class="humanbox">
-        <p>Are you human? <span id="regHumanQuestion"></span></p>
-        <label>Your answer <input id="regHumanAnswer" inputmode="numeric" placeholder="e.g. 12"></label>
-        <button id="regHumanRefreshBtn" type="button" class="ghost">New question</button>
-      </div>
       <p id="regError" class="error"></p>
       <button id="registerBtn" type="button">Register</button>
       <button id="backToLoginBtn" type="button" class="ghost">Back to log in</button>
@@ -163,9 +148,9 @@
         </div>
 
         <h3>Change username</h3>
-        <p class="muted">Your username can be changed, but it cannot be
-        changed back — your old username is locked forever and can
-        never be used again by anyone, including you.</p>
+        <p class="muted">Your username can be changed. Your old
+        username becomes free — anyone can take it, including you
+        if you change back.</p>
         <label>New username <input id="newUsername" autocomplete="off" placeholder="New username"></label>
         <label>Your password <input id="usernamePassword" type="password" autocomplete="current-password" placeholder="To confirm the change"></label>
         <p id="usernameMsg" class="muted"></p>
@@ -231,7 +216,7 @@
   </section>
 </main>
 
-<footer class="muted" id="footer">VAULT v2.4.0</footer>
+<footer class="muted" id="footer">VAULT v2.5.0</footer>
 <script src="/app.js"></script>
 </body>
 </html>

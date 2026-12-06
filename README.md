@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (pending approval, not live yet): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) is still pending maintainer review, and it will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v2.4.0** · MIT License
+**Version: v2.5.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v2.4.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v2.5.0-brightgreen)](README.md)
 
 ---
 
@@ -41,6 +41,13 @@ Custom domain (pending approval, not live yet): [https://vault.is-a.dev](https:/
 **FileVault** is a personal cybersecurity project: a secure place to store
 files, where every file is encrypted before it is saved — and only
 someone with the file password can open it again.
+
+> **Where your account lives:** accounts, files, shares and audit
+> records are stored in the database — SQLite by default, or
+> Postgres when `FILEVAULT_DATABASE_URL` is set. On Render free,
+> set a real Postgres URL, or accounts are lost when the service
+> redeploys — the local disk is temporary. (Uploaded file blobs
+> still live on disk under `storage/files/`.)
 
 ### Project Purpose
 
@@ -88,7 +95,6 @@ In an era where data breaches are common, FileVault gives you:
 - 🔗 **Password Share Links** — `/s/<token>`, optional expiry, download counter, revoke any time
 - 🕘 **File Versioning** — same-name upload adds a version; download or restore any version
 - 🌐 **Client-Side Encryption (default)** — encrypt in the browser with WebCrypto before upload, so the server never sees the plain file
-- 🤖 **"Are you human?" bot check** — built-in arithmetic challenge on registration (no external service, no API key), plus a honeypot field
 - 🧱 **In-app firewall** — IP blocklist, auto-block after abuse, optional allow list
 
 ### User Experience
@@ -96,7 +102,7 @@ In an era where data breaches are common, FileVault gives you:
 - 🖥️ **Minimal multi-page design** — the site opens on a plain login page (username, password, nothing else); register is its own page; the dashboard has numbered sections (01 Upload, 02 Recently added, 03 All files, 04 Settings). Big bold type, lots of empty space, one accent, dark by default
 - ☰ **Menu** — one button in the top corner opens Customize, Recently added files, All files, Upload, Settings and Log out; the main screen stays clean
 - 👤 **Profile photo** — upload an image (PNG, JPEG, GIF or WebP, max 2 MB), shown as a small round avatar in the top bar and in Settings
-- ✏️ **Change username** — allowed, but one way only: the old username is locked forever and can never be used again by anyone, including you
+- ✏️ **Change username** — allowed: the old name becomes free and can be taken again by anyone, including you
 - 🎨 **Fully customizable** — dark / light / system theme, accent colour, app name, welcome message, layout density — saved to your account
 - 📤 **Multi-file Drag & Drop Upload** — pick or drop many files at once (any type, no count limit), one "Upload all", per-file done/failed
 - 🔍 **Search by name** — filter your files in All files instantly
@@ -120,7 +126,7 @@ In an era where data breaches are common, FileVault gives you:
 - **pyotp + qrcode** — TOTP two-factor auth, QR codes
 - **WebSockets** — live sync (FastAPI built-in)
 - **SQL** — `backend/sql/schema.sql` is the real database schema: all
-  8 tables, mirroring `backend/app/core/database.py` exactly
+  7 tables, mirroring `backend/app/core/database.py` exactly
 - **Shell** — `scripts/start.sh` sets up and starts the server,
   `scripts/test.sh` runs the test suite (both work from anywhere)
 
@@ -172,8 +178,7 @@ In an era where data breaches are common, FileVault gives you:
 │  │    SQLite Database (filevault.db)        │  │
 │  │  • users • files • file_versions         │  │
 │  │  • share_links • audit_log               │  │
-│  │  • appearance_settings • used_usernames  │  │
-│  │  • user_avatars                          │  │
+│  │  • appearance_settings • user_avatars  │  │
 │  └──────────────────────────────────────────┘  │
 │                    ↕                            │
 │  ┌──────────────────────────────────────────┐  │
@@ -270,34 +275,12 @@ that ticks off live as you type):
   `GET /api/auth/username-available?username=...` checks live
   while you type. Since v2.3.0 the username can also be changed:
   `POST /api/auth/change-username` (account password required) —
-  one way only, the old name is locked forever, see
+  the old name becomes free and can be taken again, see
   [Change Username](#change-username) below.
 - **Password:** at least 8 characters, at least one letter, at
   least one number, at least one special character
   (`! @ # $ % ^ & * _ - + =`). A failed rule gets its own clear
   message naming exactly which rule failed.
-
-### "Are You Human?" Bot Check (v2.2.0)
-
-Built in — no external service, no API key, no third party:
-
-- `GET /api/auth/human-challenge` returns a challenge id + a small
-  arithmetic question (e.g. `7 + 5 = ?`). The answer stays on the
-  server and is never in the response.
-- Registration requires a valid challenge + correct answer. A
-  wrong, expired, missing or re-used answer gets `400` with a clear
-  "please prove you're human" message. Challenges are single-use
-  and expire after 5 minutes; answers faster than 2 seconds after
-  the challenge was issued are rejected as too fast for a human.
-- The register form also has a hidden honeypot field — humans never
-  fill it; if it arrives filled, registration fails.
-- Login only asks for the check after 3 failed attempts from the
-  same IP — a normal login is never interrupted.
-- `FILEVAULT_HUMAN_CHECK=off` turns it off. To swap in reCAPTCHA /
-  hCaptcha / Cloudflare Turnstile later, see the documented hook in
-  `backend/app/core/humancheck.py` (`FILEVAULT_CAPTCHA_PROVIDER`,
-  `FILEVAULT_CAPTCHA_SITE_KEY`, `FILEVAULT_CAPTCHA_SECRET_KEY`) —
-  no external CAPTCHA is wired in now, and no keys exist.
 
 ### Firewall (v2.2.0)
 
@@ -499,7 +482,7 @@ python tests\run_tests.py
 
 This starts a test server, migrates sample v1.1.0 data, registers
 users, and tests auth, 2FA, versioning, sharing, client-side
-encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.4.0 count — 137).
+encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.5.0 count — 145).
 
 ### Upgrading from v1.1.0
 
@@ -533,8 +516,8 @@ password, Log in / Register, nothing else.
 
 ```
 Register → its own page: username (3–30 chars, unique) + strong
-           password (8+ chars, letter + number + special char) +
-           the "Are you human?" question → back to the login page
+           password (8+ chars, letter + number + special char)
+           → back to the login page
 Log in   → get a JWT token (valid 24 hours) → dashboard
 2FA on?  → password first (5-minute challenge token), then your
            authenticator code (or a backup code), on its own screen
@@ -628,9 +611,8 @@ ticks off live as you type.
 ### Change Username
 
 In **Settings → Account**: enter a new username and your password,
-then confirm. Your username can be changed, but it **cannot be
-changed back** — your old username is locked forever and can never
-be used again by anyone, including you.
+then confirm. Your old username becomes free as soon as you change
+it — anyone can register it or change back to it, including you.
 
 ### Profile Photo
 
@@ -691,19 +673,14 @@ http://127.0.0.1:8000
 ### Auth Endpoints
 
 ```http
-GET /api/auth/human-challenge
-→ {"challenge_id": "...", "question": "7 + 5 = ?"}  (answer NOT included)
-
 GET /api/auth/username-available?username=alice
 → {"username": "alice", "available": true, "reason": null}
 
 POST /api/auth/register
 Content-Type: application/json
-{"username": "alice", "password": "AlicePass123!",
- "challenge_id": "...", "human_answer": "12"}
+{"username": "alice", "password": "AlicePass123!"}
 → 201 {"username": "alice", "totp_enabled": false}
-→ 400 if the username is taken, the password is weak, or the
-  human check fails (each with its own clear message)
+→ 400 if the username is taken or the password is weak
 
 POST /api/auth/login
 Content-Type: application/json
@@ -711,8 +688,6 @@ Content-Type: application/json
 → {"access_token": "<JWT>", "token_type": "bearer"}
 → or {"requires_2fa": true, "username": "alice",
       "challenge_token": "<5-minute token>"} when 2FA is on
-→ after 3 failed logins from one IP, a human challenge is required
-
 POST /api/auth/login/2fa
 Content-Type: application/json
 {"challenge_token": "<from login>", "code": "123456"}
@@ -730,9 +705,8 @@ POST /api/auth/change-username
 Authorization: Bearer <JWT>
 {"new_username": "robert", "password": "AlicePass123!"}
 → {"username": "robert", "access_token": "<fresh JWT>"}
-→ One way only: the old username is locked forever and can never
-  be used again by anyone, including you. The new name must be
-  free AND never used before.
+→ The old username becomes free and can be taken again. The new
+  name must be free among live accounts.
 
 GET /api/auth/2fa/status      → {"totp_enabled": false}  (2FA is optional)
 POST /api/auth/2fa/setup      → {secret, provisioning_uri, qr_png_base64}
@@ -843,11 +817,10 @@ WebSocket /ws?token=<JWT>
   **real JWT secret required in production** — see
   [Hardening (v2.1.0)](#hardening-v210) above.
 - **Optional 2FA** (off by default), **username & password rules**,
-  a built-in **"Are you human?" bot check**, and an **in-app
-  firewall** (IP blocklist + auto-block + optional allow list) —
-  see [Two-Factor Auth — Optional, Off by Default (v2.2.0)](#two-factor-auth--optional-off-by-default-v220),
-  [Username & Password Rules (v2.2.0)](#username--password-rules-v220),
-  ["Are You Human?" Bot Check (v2.2.0)](#are-you-human-bot-check-v220)
+  and an **in-app firewall** (IP blocklist + auto-block + optional
+  allow list) — see
+  [Two-Factor Auth — Optional, Off by Default (v2.2.0)](#two-factor-auth--optional-off-by-default-v220),
+  [Username & Password Rules (v2.2.0)](#username--password-rules-v220)
   and [Firewall (v2.2.0)](#firewall-v220) above.
 - Full threat model, what is and is not protected, and how to report
   a vulnerability: see [SECURITY.md](SECURITY.md).
@@ -866,7 +839,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v2.4.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v2.5.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -874,7 +847,6 @@ filevault-secure-vault/
 │   │   │   │                      (validates production config)
 │   │   │   ├── headers.py       # Security headers middleware
 │   │   │   ├── ratelimit.py     # In-memory rate limiting
-│   │   │   ├── humancheck.py    # "Are you human?" bot check
 │   │   │   ├── firewall.py      # In-app IP firewall
 │   │   │   ├── crypto.py        # AES-256-GCM + secure delete
 │   │   │   ├── database.py      # SQLite (default) or Postgres
@@ -889,7 +861,7 @@ filevault-secure-vault/
 │   │   │   └── sync.py          # WebSocket connection manager
 │   │   └── routes/
 │   │       ├── __init__.py
-│   │       ├── auth.py          # Register / login / 2FA / human check /
+│   │       ├── auth.py          # Register / login / 2FA /
 │   │       │                      change username / change password
 │   │       ├── files.py         # Upload (+ upload-many) / list /
 │   │       │                      download / delete + versions + shares
@@ -897,7 +869,7 @@ filevault-secure-vault/
 │   │       │                      profile photo (avatar)
 │   │       └── shares.py        # Public share links (/s/<token>)
 │   ├── sql/
-│   │   └── schema.sql           # Real SQL schema: all 8 tables,
+│   │   └── schema.sql           # Real SQL schema: all 7 tables,
 │   │                              mirrors database.py exactly
 │   ├── scripts/
 │   │   └── migrate_json_to_db.py # v1.1.0 JSON → SQLite migration
@@ -911,7 +883,7 @@ filevault-secure-vault/
 │   │                              dashboard + menu + Settings)
 │   ├── app.js                   # Views, menu, avatar, username change,
 │   │                              login, upload, WebCrypto, WebSocket,
-│   │                              appearance, human check
+│   │                              appearance
 │   └── styles/app.css           # Minimal dark theme, bold type,
 │                                  numbered sections, CSS variables
 ├── tests/
@@ -936,6 +908,27 @@ filevault-secure-vault/
 
 ## 📝 Changelog
 
+### v2.5.0 (human check + username lock removed, permanent storage ready)
+
+- **Human check removed completely** — no "Are you human?" box,
+  no challenge endpoint, no captcha of any kind.
+  Register and login work with username + password only, even
+  after failed logins (rate limiting and the in-app firewall
+  still apply).
+- **Username lock removed** — a username only has to be unique
+  among live accounts now. Change your name and the old one
+  becomes free: it can be registered again or changed back to.
+  (This reverses the v2.3.0 one-way rule — Nahshal asked for it
+  so he can take `nahshal` and `anm` again.)
+- **Permanent storage ready** — accounts, files, shares and audit
+  records all live in the database (SQLite by default, Postgres
+  via `FILEVAULT_DATABASE_URL`). On Render free, set a real
+  Postgres URL or accounts are lost on redeploy — the local disk
+  is temporary. File blobs still live on disk under
+  `storage/files/`.
+- **Tests:** `tests/run_tests.py` now has **145 checks, all passing**
+  (was 137 in v2.4.0).
+
 ### v2.4.0 (jet black + gold armor redesign — Look A)
 
 - **VAULT armor look** — brand is VAULT in full caps, centred, with
@@ -959,9 +952,9 @@ filevault-secure-vault/
 ### v2.3.1 (SQL schema + shell scripts + README fixes)
 
 - **Real SQL schema** — `backend/sql/schema.sql` has `CREATE TABLE
-  IF NOT EXISTS` for all 8 tables (users, files, file_versions,
-  share_links, audit_log, appearance_settings, used_usernames,
-  user_avatars), matching `backend/app/core/database.py` exactly.
+  IF NOT EXISTS` for all 7 tables (users, files, file_versions,
+  share_links, audit_log, appearance_settings, user_avatars),
+  matching `backend/app/core/database.py` exactly.
   Verified: a fresh SQLite database built from the file has the
   identical schema text, columns and foreign keys as the tables
   SQLAlchemy creates. This is why SQL now shows in the repo's
@@ -987,7 +980,7 @@ filevault-secure-vault/
   Linux/macOS block and a Windows CMD block, with a Windows form
   for the production JWT secret too), the incomplete Project
   Structure tree, the Architecture diagram listing only 5 of the
-  8 tables, the wrong "Settings → Security" path (it is
+  7 tables, the wrong "Settings → Security" path (it is
   "Two-factor authentication"), the 72-hour share expiry stated
   as the API default (it is the app's default; the API leaves a
   link open-ended unless `expires_in_hours` is passed), "Viewing
@@ -999,7 +992,7 @@ filevault-secure-vault/
   shell scripts. The stale hardcoded `/tmp/fv22-venv` path in the
   tests is gone; the suite now uses the Python running it.
 
-### v2.3.0 (minimal multi-page redesign + menu + Settings + one-way username change + profile photo)
+### v2.3.0 (minimal multi-page redesign + menu + Settings + username change + profile photo)
 
 - Fixed Table of Contents links — every TOC entry now jumps to its section (the emoji in section headings was making GitHub generate different anchors, so explicit anchors were added).
 
@@ -1027,14 +1020,12 @@ filevault-secure-vault/
   `GET /api/settings/avatar` fetches it. Shown as a small round
   avatar in the top bar and in Settings, and it stays after
   re-login.
-- **Change username — one way only** — `POST /api/auth/change-username`
+- **Change username** — `POST /api/auth/change-username`
   needs the account password and returns a fresh JWT. The new name
-  must be free AND never used before. The old name is locked
-  forever: it can never be used again by anyone, including the
-  person who gave it up — not for a new registration, and not to
-  change back to. Every username ever used is kept in a permanent
-  record (`used_usernames` table). Files, shares, audit log,
-  appearance and avatar all move to the new name.
+  must be free among live accounts. Files, shares, audit log,
+  appearance and avatar all move to the new name. (v2.5.0 removed
+  the one-way lock: a freed name can be registered again or
+  changed back to.)
 - **Tests:** `tests/run_tests.py` now has **128 checks, all passing**
   (was 113 in v2.2.0).
 
@@ -1060,13 +1051,6 @@ filevault-secure-vault/
   character; each failed rule gets its own message. Enforced at
   registration and at password change. Both forms show a live
   checklist that ticks off as you type.
-- **"Are you human?" bot check, built in** — no external service
-  or API key. `GET /api/auth/human-challenge` (answer never in the
-  response); required on registration and on login after 3 failed
-  attempts from the same IP; single-use, 5-minute expiry, 2-second
-  minimum time, hidden honeypot field. `FILEVAULT_HUMAN_CHECK=off`
-  skips it. A reCAPTCHA / hCaptcha / Turnstile swap-in is
-  documented in `backend/app/core/humancheck.py` — not wired in, no keys exist.
 - **Uploads: any file type, unlimited count** — no extension/MIME
   whitelist and no per-user file-count cap anywhere in the code
   (audited). **Per-file size limit is now 1 GB by default**

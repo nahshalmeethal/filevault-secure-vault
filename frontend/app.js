@@ -1,12 +1,11 @@
-/* VAULT web app v2.4.0 — jet black + gold armor design.
+/* VAULT web app v2.5.0 — jet black + gold armor design.
    Views: login → register → 2FA → dashboard (upload / recent /
    all files / settings panels). Talks to the FastAPI backend on
    the same origin. Features: JWT login + optional TOTP 2FA (off
    by default), file versions, share links, live sync over
    WebSocket, client-side WebCrypto encryption (default),
    multi-file upload, per-user appearance customization,
-   username/password rules, and the built-in "Are you human?"
-   check. */
+   username/password rules. No human check, no captcha. */
 const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem("fv_token") || "";
 let currentUser = localStorage.getItem("fv_user") || "";
@@ -156,25 +155,6 @@ async function checkUsername() {
   } catch { /* availability is a hint, not a blocker */ }
 }
 
-/* --- "Are you human?" (v2.2.0) — one challenge per form. --- */
-let loginHumanId = "";
-let regHumanId = "";
-async function fetchHumanChallenge(which) {
-  try {
-    const out = await api("/api/auth/human-challenge");
-    if (which === "register") {
-      regHumanId = out.challenge_id;
-      $("regHumanQuestion").textContent = out.question;
-      $("regHumanAnswer").value = "";
-    } else {
-      loginHumanId = out.challenge_id;
-      $("humanQuestion").textContent = out.question;
-      $("humanAnswer").value = "";
-      $("humanBox").classList.remove("hidden");
-    }
-  } catch { /* challenge unavailable — server will say so */ }
-}
-
 /* --- Live sync (Enhancement 6) --- */
 function connectLive() {
   if (!("WebSocket" in window) || !token) return;
@@ -202,11 +182,7 @@ async function doLogin() {
   try {
     const out = await api("/api/auth/login", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username, password,
-        challenge_id: loginHumanId || undefined,
-        human_answer: $("humanAnswer").value.trim() || undefined,
-      }),
+      body: JSON.stringify({ username, password }),
     });
     if (out.requires_2fa) {
       // Password passed; the server gave a 5-minute challenge token.
@@ -221,9 +197,6 @@ async function doLogin() {
     finishLogin(username, out.access_token);
   } catch (e) {
     $("authError").textContent = e.message;
-    // Server asked for a human check (e.g. too many failed logins):
-    // show the box so the next attempt includes an answer.
-    if (/human/i.test(e.message)) fetchHumanChallenge("login");
   }
 }
 async function doRegister() {
@@ -231,18 +204,11 @@ async function doRegister() {
   const password = $("regPassword").value;
   $("regError").textContent = "";
   try {
-    if (!regHumanId) await fetchHumanChallenge("register");
     await api("/api/auth/register", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username, password,
-        challenge_id: regHumanId,
-        human_answer: $("regHumanAnswer").value.trim(),
-        website: $("honeypot").value, // honeypot — humans leave it empty
-      }),
+      body: JSON.stringify({ username, password }),
     });
     // Registered — back to the login page to sign in.
-    regHumanId = "";
     showView("login");
     $("loginMsg").textContent = "Account created — log in.";
     $("username").value = username;
@@ -250,7 +216,6 @@ async function doRegister() {
     $("password").focus();
   } catch (e) {
     $("regError").textContent = e.message;
-    fetchHumanChallenge("register");
   }
 }
 async function do2faLogin() {
@@ -379,7 +344,7 @@ async function uploadAvatar() {
   } catch (e) { out.textContent = e.message; }
 }
 
-/* --- Change username (v2.3.0) — one way only. --- */
+/* --- Change username (v2.3.0; lock removed in v2.5.0). --- */
 async function changeUsername() {
   const newName = $("newUsername").value.trim();
   const password = $("usernamePassword").value;
@@ -389,9 +354,9 @@ async function changeUsername() {
     out.textContent = "Enter a new username and your password.";
     return;
   }
-  if (!confirm("This cannot be undone — your old username will be "
-               + "locked forever and can never be used again, by anyone, "
-               + "including you. Change your username to " + newName + "?")) {
+  if (!confirm("Your old username will become free — anyone can "
+               + "take it after this. Change your username to "
+               + newName + "?")) {
     return;
   }
   try {
@@ -407,7 +372,7 @@ async function changeUsername() {
     $("whoami").textContent = "Signed in as " + currentUser;
     $("newUsername").value = ""; $("usernamePassword").value = "";
     out.textContent = "Username changed to " + currentUser
-      + ". Your old username is now locked forever.";
+      + ". Your old username is now free for anyone to take.";
   } catch (e) { out.textContent = e.message; }
 }
 
@@ -637,10 +602,7 @@ async function uploadAll() {
 
 /* --- Wire up --- */
 $("loginBtn").onclick = doLogin;
-$("registerGoBtn").onclick = () => {
-  showView("register");
-  fetchHumanChallenge("register");
-};
+$("registerGoBtn").onclick = () => showView("register");
 $("registerBtn").onclick = doRegister;
 $("backToLoginBtn").onclick = () => showView("login");
 $("twoFaBtn").onclick = do2faLogin;
@@ -681,8 +643,6 @@ $("changePwBtn").onclick = changePassword;
 $("regPassword").oninput = (e) => tickChecklist("pwChecklist", e.target.value);
 $("newPassword").oninput = (e) => tickChecklist("newPwChecklist", e.target.value);
 $("regUsername").oninput = () => { clearTimeout(availTimer); availTimer = setTimeout(checkUsername, 400); };
-$("humanRefreshBtn").onclick = () => fetchHumanChallenge("login");
-$("regHumanRefreshBtn").onclick = () => fetchHumanChallenge("register");
 $("themeSelect").onchange = (e) => applyAppearance({ ...appearance, theme: e.target.value });
 $("densitySelect").onchange = (e) => applyAppearance({ ...appearance, density: e.target.value });
 $("accentInput").oninput = (e) => applyAppearance({ ...appearance, accent: e.target.value });
