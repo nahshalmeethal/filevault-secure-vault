@@ -1,4 +1,4 @@
-"""FileVault API — FastAPI entry point (v2.3.0).
+"""FileVault API — FastAPI entry point (v2.3.1).
 
 v2.3.0 — minimal multi-page frontend redesign:
   - Landing page is just a login page: app name, username,
@@ -7,16 +7,24 @@ v2.3.0 — minimal multi-page frontend redesign:
     "Are you human?" box, back to log in). After registering you
     return to the login page.
   - Dashboard after login (2FA on its own minimal screen when on):
-    slim top bar — Recently uploaded, All files, Upload, Settings,
-    Log out. "Recently uploaded" drops down over the main page and
-    closing it returns to the upload view. Default dashboard view
-    is one calm drop zone. Settings is its own page.
+    slim top bar with a Menu button — Customize, Recently added
+    files, All files, Upload, Settings, Log out. "Recently added
+    files" drops down over the main page and closing it returns to
+    the upload view. Default dashboard view is one calm drop zone.
+    Settings is its own page.
   - Design: big bold type as the main element, numbered sections
     (01 Upload, 02 Recently uploaded, 03 All files, 04 Settings),
     lots of empty space, one accent, no gradients, no shadows,
     no emoji in the UI. Dark minimal by default; appearance
     customization from v2.2.0 still works from Settings.
-  - Backend unchanged apart from the version number.
+  - Backend: POST /api/auth/change-username (one-way username
+    change, old name locked forever) and POST/GET
+    /api/settings/avatar (profile photo) are new in v2.3.0.
+
+v2.3.1 — SQL schema + shell scripts + README fixes:
+  - backend/sql/schema.sql mirrors database.py (all 8 tables).
+  - scripts/start.sh and scripts/test.sh (Shell) for setup, start
+    and tests. README reviewed line by line and fixed.
 
 v2.2.0 — optional 2FA + fully customizable website + account rules
 + bot check + unlimited uploads:
@@ -84,7 +92,7 @@ from app.routes import auth, files, settings, shares
 # the server starts accepting requests.
 validate_production_config()
 
-VERSION = "2.3.0"
+VERSION = "2.3.1"
 
 app = FastAPI(
     title="FileVault API",

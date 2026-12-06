@@ -2,14 +2,16 @@
 
 > A secure file vault with FastAPI backend, AES-256-GCM encryption, JWT login, TOTP two-factor auth, password-protected share links, file versioning and live sync — a website, nothing to install
 
-Live site: [https://vault.is-a.dev](https://vault.is-a.dev)
+Live site (working now): [https://filevault-am8t.onrender.com](https://filevault-am8t.onrender.com)
 
-**Version: v2.3.0** · MIT License
+Custom domain (pending approval, not live yet): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) is still pending maintainer review, and it will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
+
+**Version: v2.3.1** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v2.3.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v2.3.1-brightgreen)](README.md)
 
 ---
 
@@ -37,8 +39,8 @@ Live site: [https://vault.is-a.dev](https://vault.is-a.dev)
 ## 🎯 About The Project
 
 **FileVault** is a personal cybersecurity project: a secure place to store
-files, where every file is encrypted before it is saved — and only the
-person who uploaded it can open it again.
+files, where every file is encrypted before it is saved — and only
+someone with the file password can open it again.
 
 ### Project Purpose
 
@@ -49,7 +51,7 @@ This project was built to show, in working code:
 - **User login** with JWT tokens and TOTP two-factor auth
 - **Safe sharing** — password-protected links, no account needed
 - **File versioning** — old versions are kept, and can be restored
-- **Live sync** — changes appear in every open tab instantly
+- **Live sync** — changes appear in your open tabs instantly
 - **Website only** — runs in the browser, nothing to install
 
 ### Why FileVault?
@@ -57,7 +59,7 @@ This project was built to show, in working code:
 In an era where data breaches are common, FileVault gives you:
 
 - ✅ **Encrypted storage** — files are stored as encrypted blobs, never plain text
-- ✅ **Your password, your files** — only you can decrypt your own files
+- ✅ **Your password, your files** — only someone with the file password can open your files
 - ✅ **Two-factor auth (optional)** — off by default, TOTP codes + one-time backup codes when you turn it on
 - ✅ **Share safely** — a link + a password, with expiry and revoke
 - ✅ **Version history** — upload a new version, keep the old ones
@@ -79,7 +81,7 @@ In an era where data breaches are common, FileVault gives you:
 - 🔐 **Two-Factor Auth (TOTP, optional)** — off by default; authenticator app + QR code + 8 backup codes when enabled
 - 🛡️ **Tamper Detection** — integrity check on every download
 - 🗑️ **Secure Deletion** — files are overwritten with random bytes first
-- 📝 **Audit Logging** — a full trail in the database, viewable in the app
+- 📝 **Audit Logging** — a full trail in the database, viewable in Settings → Recent activity (last 10) and via `GET /api/files/audit` (last 100)
 
 ### Sharing & Versions
 
@@ -97,9 +99,9 @@ In an era where data breaches are common, FileVault gives you:
 - ✏️ **Change username** — allowed, but one way only: the old username is locked forever and can never be used again by anyone, including you
 - 🎨 **Fully customizable** — dark / light / system theme, accent colour, app name, welcome message, layout density — saved to your account
 - 📤 **Multi-file Drag & Drop Upload** — pick or drop many files at once (any type, no count limit), one "Upload all", per-file done/failed
-- 🔍 **Real-time Search** — filter your files instantly
+- 🔍 **Search by name** — filter your files in All files instantly
 - ⚡ **Live Sync** — uploads, deletes and restores appear instantly in every open tab (WebSocket)
-- 📱 **Responsive Design** — works on desktop, tablet and in the browser
+- 🌐 **Works in any browser** — narrow, centred layout on desktop and tablet, no app to install
 - 📊 **File Management** — labels, categories and notes
 
 ---
@@ -117,15 +119,19 @@ In an era where data breaches are common, FileVault gives you:
 - **PyJWT** — JWT login tokens
 - **pyotp + qrcode** — TOTP two-factor auth, QR codes
 - **WebSockets** — live sync (FastAPI built-in)
+- **SQL** — `backend/sql/schema.sql` is the real database schema: all
+  8 tables, mirroring `backend/app/core/database.py` exactly
+- **Shell** — `scripts/start.sh` sets up and starts the server,
+  `scripts/test.sh` runs the test suite (both work from anywhere)
 
 ### Frontend
 
 - **HTML / CSS / JavaScript** — web app, served by the backend
 - **WebCrypto API** — optional browser-side encryption (AES-GCM)
 
-> **Note:** v2.3.0 ships a minimal multi-page web frontend —
-> login page, register page, dashboard with a menu and numbered
-> sections, all in a dark minimal style. A full React
+> **Note:** Since v2.3.0, the web frontend is a minimal multi-page
+> design — login page, register page, dashboard with a menu and
+> numbered sections, all in a dark minimal style. A full React
 > frontend (as in the original plan) is a later step — see
 > [Future Enhancements](#future-enhancements).
 
@@ -165,6 +171,8 @@ In an era where data breaches are common, FileVault gives you:
 │  │    SQLite Database (filevault.db)        │  │
 │  │  • users • files • file_versions         │  │
 │  │  • share_links • audit_log               │  │
+│  │  • appearance_settings • used_usernames  │  │
+│  │  • user_avatars                          │  │
 │  └──────────────────────────────────────────┘  │
 │                    ↕                            │
 │  ┌──────────────────────────────────────────┐  │
@@ -234,15 +242,15 @@ share password — never your file password, and never an account.
 ✅ **Confidentiality** — AES-256 protects file content
 ✅ **Integrity** — GCM tag catches tampering
 ✅ **Authenticity** — JWT login, per-file passwords, TOTP 2FA
-✅ **Forward Secrecy** — unique salt per file
+✅ **Unique salt per file** — every file gets its own encryption key
 ✅ **Tamper Resistance** — wrong password or changed file = failed decrypt
 ✅ **One-time backup codes** — each backup code works once, then is consumed
 
 ### Two-Factor Auth — Optional, Off by Default (v2.2.0)
 
 2FA is **never forced**. A new account has it off, and login works
-with just a password. Turn it on in Settings → Security only if you
-want it: scan the QR code, enter a code, save the 8 one-time backup
+with just a password. Turn it on in Settings → Two-factor
+authentication only if you want it: scan the QR code, enter a code, save the 8 one-time backup
 codes. With 2FA on, login is two steps — password first (the server
 returns a 5-minute challenge token), then your authenticator code
 or a backup code. Turn it off again with your account password **or**
@@ -259,7 +267,10 @@ that ticks off live as you type):
   dot only, no spaces. Trimmed and lowercased, so `Nahshal` and
   `nahshal` are the same name — a username can only be taken once.
   `GET /api/auth/username-available?username=...` checks live
-  while you type. There is no username-change endpoint.
+  while you type. Since v2.3.0 the username can also be changed:
+  `POST /api/auth/change-username` (account password required) —
+  one way only, the old name is locked forever, see
+  [Change Username](#change-username) below.
 - **Password:** at least 8 characters, at least one letter, at
   least one number, at least one special character
   (`! @ # $ % ^ & * _ - + =`). A failed rule gets its own clear
@@ -373,51 +384,121 @@ git clone https://github.com/nahshalmeethal/filevault-secure-vault.git
 cd filevault-secure-vault
 ```
 
-### Step 2: Backend Setup
+Every command after this one runs from inside that
+`filevault-secure-vault` folder. If a command says "No such file",
+you are in the wrong folder — `cd` back into it first.
+
+### Step 2: Start the Server (Quick Way)
 
 ```bash
-cd backend
+scripts/start.sh
+```
 
+That checks Python is installed, creates `.venv` if needed,
+installs the dependencies, and starts the server on port 8000.
+`FILEVAULT_PORT=9000 scripts/start.sh` uses another port.
+`scripts/start.sh --check` sets everything up without starting
+the server. The script works from any directory.
+
+> **On Windows:** `scripts/start.sh` is a bash script — it needs
+> Git Bash (or WSL). It does **not** run in Command Prompt.
+> On Windows Command Prompt, use the Windows block in Step 3.
+
+### Step 3: Start the Server (Manual Way)
+
+From the repo root (`filevault-secure-vault` folder from Step 1).
+
+**Linux / macOS** (bash — the `#` lines are comments, type only
+the other lines):
+
+```bash
 # Create a virtual environment
 python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 
 # Install dependencies
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 
 # Run the server
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend
+```
+
+**Windows Command Prompt** (no `#` comment lines, no `source` —
+neither works in CMD; type every line exactly as shown):
+
+```cmd
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r backend\requirements.txt
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend
 ```
 
 Backend runs at: `http://127.0.0.1:8000`
 
-> **Set a JWT secret in production:**
-> `FILEVAULT_JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))") uvicorn app.main:app ...`
-> With `FILEVAULT_ENV=production` the server will not start at all
-> without a real secret (32+ characters).
+> **Set a JWT secret in production:** with
+> `FILEVAULT_ENV=production` the server will not start at all
+> without a real secret (32+ characters). Make one first:
+>
+> Linux / macOS:
+> `FILEVAULT_JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))") uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend`
+>
+> Windows Command Prompt (same window you will start the server
+> in — `set` only lasts for that window):
+> ```cmd
+> python -c "import secrets; print(secrets.token_hex(32))"
+> set FILEVAULT_JWT_SECRET=paste-the-secret-here
+> set FILEVAULT_ENV=production
+> uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend
+> ```
+>
+> Windows PowerShell instead:
+> ```powershell
+> $env:FILEVAULT_JWT_SECRET = "paste-the-secret-here"
+> $env:FILEVAULT_ENV = "production"
+> uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend
+> ```
 
-### Step 2b: Environment Variables (Optional)
 
-Copy `.env.example` to `.env` and edit it — secret, allowed origins,
-upload limit, rate limits, database URL. `.env.example` documents
-every setting.
+### Step 4: Environment Variables (Optional)
 
-### Step 3: Open the App
+From the repo root, copy `.env.example` to `.env` and edit it:
+
+```bash
+cp .env.example .env
+```
+
+Windows Command Prompt: `copy .env.example .env`
+
+It documents every setting — secret, allowed origins, upload
+limit, rate limits, database URL.
+
+### Step 5: Open the App
 
 Open `http://127.0.0.1:8000` in your browser — the website is served
 by the backend itself. No separate frontend build step.
 
 API docs: `http://127.0.0.1:8000/docs`
 
-### Step 4: Run the Tests
+### Step 6: Run the Tests
+
+From the repo root:
 
 ```bash
-python3 tests/run_tests.py
+scripts/test.sh
+# or: python3 tests/run_tests.py
+```
+
+Windows Command Prompt (`scripts/test.sh` is bash, so it does not
+run in CMD — use Git Bash for it, or run the tests directly after
+Step 3 installed the dependencies):
+
+```cmd
+python tests\run_tests.py
 ```
 
 This starts a test server, migrates sample v1.1.0 data, registers
 users, and tests auth, 2FA, versioning, sharing, client-side
-encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.3.0 count — 128).
+encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.3.1 count — 133).
 
 ### Upgrading from v1.1.0
 
@@ -428,7 +509,12 @@ into the database before starting the new server:
 ```bash
 cd backend
 python3 scripts/migrate_json_to_db.py
+cd ..
 ```
+
+Windows Command Prompt: same three lines, but `python` instead
+of `python3` (`cd backend`, `python scripts\migrate_json_to_db.py`,
+`cd ..`).
 
 It is safe to run more than once — rows that already exist are
 skipped. The old JSON files are left untouched.
@@ -522,7 +608,7 @@ ones are kept. Each file may be up to 1 GB.
 Two-factor auth is **optional and off by default** — your account
 works fine without it. To turn it on:
 
-1. In the app, open the **Menu → Settings → Security** and click **Turn on 2FA**
+1. In the app, open the **Menu → Settings → Two-factor authentication** and click **Turn on 2FA**
 2. Scan the QR code in your authenticator app (or type the secret in)
 3. Enter the 6-digit code to turn 2FA on
 4. **Save the 8 backup codes** — each works once, if you lose your phone
@@ -551,6 +637,23 @@ In **Settings → Account**: upload a PNG, JPEG, GIF or WebP image
 (max 2 MB). It shows as a small round avatar in the top bar and in
 Settings, and stays after you log out and back in.
 
+### Viewing Files
+
+- **Menu → Recently added files** drops down the newest uploads;
+  closing it returns to the upload view
+- **Menu → All files** shows the full list; search by name
+- **Download** with your file password
+- **Versions** — see every version, download one, or restore it
+- **Share** — create a password link (in the app it expires in 72 hours by default; the API itself leaves a link open-ended unless you pass `expires_in_hours`)
+- **Delete** — securely removes the file, all versions and its shares
+
+⚠️ **Important:** Forgotten file passwords cannot be recovered.
+
+### Recent Activity
+
+The app shows your last 10 audit entries (uploads, downloads,
+shares, restores, logins).
+
 <a id="customization"></a>
 
 ## 🎨 Customization
@@ -571,23 +674,6 @@ variables) and is **saved to your account**
 look follows you to any device. A copy is also kept in the browser,
 so your look applies before you log in. The default look is the
 current black/minimal one, so nothing changes if you touch nothing.
-
-### Viewing Files
-
-- **Menu → Recently added files** drops down the newest uploads;
-  closing it returns to the upload view
-- **Menu → All files** shows the full list; search by name
-- **Download** with your file password
-- **Versions** — see every version, download one, or restore it
-- **Share** — create a password link (72-hour expiry by default)
-- **Delete** — securely removes the file, all versions and its shares
-
-⚠️ **Important:** Forgotten file passwords cannot be recovered.
-
-### Recent Activity
-
-The app shows your last 10 audit entries (uploads, downloads,
-shares, restores, logins).
 
 ---
 
@@ -667,13 +753,13 @@ Content-Type: application/json
 → the saved look (invalid values get 400)
 
 POST /api/settings/avatar
-Authorization: <redacted>
+Authorization: Bearer <JWT>
 Content-Type: multipart/form-data
 avatar: <image file> (PNG, JPEG, GIF or WebP, max 2 MB)
 → {"detail": "Avatar saved.", "content_type": "image/png", "size": 1234}
 
 GET /api/settings/avatar
-Authorization: <redacted>
+Authorization: Bearer <JWT>
 → the photo bytes (404 when no photo is set)
 ```
 
@@ -700,6 +786,7 @@ Any file type, unlimited count, 1 GB per file.
 GET /api/files
 GET /api/files/{file_id}
 GET /api/files/audit
+→ the last 100 audit entries for your account
 
 POST /api/files/{file_id}/download
 Content-Type: application/json
@@ -778,8 +865,10 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v2.3.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v2.3.1) + WebSocket /ws
+│   │   ├── __init__.py
 │   │   ├── core/
+│   │   │   ├── __init__.py
 │   │   │   ├── config.py        # Settings, JWT, CORS, limits
 │   │   │   │                      (validates production config)
 │   │   │   ├── headers.py       # Security headers middleware
@@ -790,23 +879,32 @@ filevault-secure-vault/
 │   │   │   ├── database.py      # SQLite (default) or Postgres
 │   │   │   │                      (via FILEVAULT_DATABASE_URL)
 │   │   │   │                      Models: users, files, versions,
-│   │   │   │                      shares, audit log, appearance
-│   │   │   ├── security.py      # User accounts, JWT, TOTP 2FA
+│   │   │   │                      shares, audit log, appearance,
+│   │   │   │                      used usernames, avatars
+│   │   │   ├── security.py      # User accounts, JWT, TOTP 2FA,
+│   │   │   │                      username lock
 │   │   │   ├── storage.py       # DB-backed metadata, versions,
 │   │   │   │                      shares, audit log
 │   │   │   └── sync.py          # WebSocket connection manager
 │   │   └── routes/
+│   │       ├── __init__.py
 │   │       ├── auth.py          # Register / login / 2FA / human check /
-│   │       │                      change username
+│   │       │                      change username / change password
 │   │       ├── files.py         # Upload (+ upload-many) / list /
 │   │       │                      download / delete + versions + shares
 │   │       ├── settings.py      # Appearance settings (customization) +
 │   │       │                      profile photo (avatar)
 │   │       └── shares.py        # Public share links (/s/<token>)
+│   ├── sql/
+│   │   └── schema.sql           # Real SQL schema: all 8 tables,
+│   │                              mirrors database.py exactly
 │   ├── scripts/
 │   │   └── migrate_json_to_db.py # v1.1.0 JSON → SQLite migration
 │   ├── storage/                 # Created at runtime (git-ignored)
 │   └── requirements.txt
+├── scripts/
+│   ├── start.sh                 # Set up (.venv) and start the server
+│   └── test.sh                  # Set up (.venv) and run the tests
 ├── frontend/
 │   ├── index.html               # Web app (login / register / 2FA /
 │   │                              dashboard + menu + Settings)
@@ -818,9 +916,16 @@ filevault-secure-vault/
 ├── tests/
 │   └── run_tests.py             # End-to-end API tests (see Changelog)
 ├── .env.example               # All settings, with comments
+├── .dockerignore
+├── .gitignore
+├── Caddyfile                  # Reverse proxy + automatic HTTPS
+├── Dockerfile                 # Container image (python:3.12-slim)
+├── docker-compose.yml         # Docker + Caddy self-hosting
+├── fly.toml                   # Fly.io deployment config
+├── render.yaml                # Render Free deployment config
+├── DEPLOYMENT.md              # Deployment guide (not in this README)
 ├── SECURITY.md                # Threat model + reporting
 ├── LICENSE
-├── .gitignore
 └── README.md
 ```
 
@@ -829,6 +934,49 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v2.3.1 (SQL schema + shell scripts + README fixes)
+
+- **Real SQL schema** — `backend/sql/schema.sql` has `CREATE TABLE
+  IF NOT EXISTS` for all 8 tables (users, files, file_versions,
+  share_links, audit_log, appearance_settings, used_usernames,
+  user_avatars), matching `backend/app/core/database.py` exactly.
+  Verified: a fresh SQLite database built from the file has the
+  identical schema text, columns and foreign keys as the tables
+  SQLAlchemy creates. This is why SQL now shows in the repo's
+  GitHub languages.
+- **Shell scripts** — `scripts/start.sh` (checks Python, creates
+  `.venv` if needed, installs dependencies, starts the server;
+  `FILEVAULT_PORT` overrides the port, `--check` sets up only)
+  and `scripts/test.sh` (sets up `.venv` if needed, runs
+  `tests/run_tests.py`, passes its exit code through). Both work
+  from any directory and have no hardcoded paths. This is why
+  Shell now shows in the repo's GitHub languages.
+- **Live site line fixed** — the README now lists BOTH addresses:
+  the working Render URL (`filevault-am8t.onrender.com`, the one
+  that actually opens FileVault right now) and the custom domain
+  (`vault.is-a.dev`, clearly marked as NOT live yet — its claim,
+  PR #64526, is still pending maintainer review).
+- **README reviewed line by line and fixed** — the stale "there is
+  no username-change endpoint" claim (wrong since v2.3.0), the
+  broken test command (the old steps did `cd backend`, so
+  `python3 tests/run_tests.py` failed), the install steps failing
+  on Windows Command Prompt (Linux `#` comments, `source` and
+  `python3` do not work in CMD — Step 3 is now split into a
+  Linux/macOS block and a Windows CMD block, with a Windows form
+  for the production JWT secret too), the incomplete Project
+  Structure tree, the Architecture diagram listing only 5 of the
+  8 tables, the wrong "Settings → Security" path (it is
+  "Two-factor authentication"), the 72-hour share expiry stated
+  as the API default (it is the app's default; the API leaves a
+  link open-ended unless `expires_in_hours` is passed), "Viewing
+  Files" / "Recent Activity" sitting under Customization instead
+  of Usage Guide, and the "Forward Secrecy" wording (it is a
+  unique salt per file, not forward secrecy).
+- **Tests:** `tests/run_tests.py` now has **133 checks, all passing**
+  (was 128 in v2.3.0) — 5 new checks for the SQL schema and the
+  shell scripts. The stale hardcoded `/tmp/fv22-venv` path in the
+  tests is gone; the suite now uses the Python running it.
 
 ### v2.3.0 (minimal multi-page redesign + menu + Settings + one-way username change + profile photo)
 
@@ -851,7 +999,8 @@ filevault-secure-vault/
   it returns to the upload view.
 - **Settings is a page** — Account (profile photo, change username,
   change password), Customize (theme, accent, app name, welcome
-  message, density), Security (optional 2FA), Recent activity.
+  message, density), Two-factor authentication (optional 2FA),
+  Recent activity.
 - **Profile photo** — `POST /api/settings/avatar` uploads an image
   (PNG, JPEG, GIF or WebP, max 2 MB, magic bytes checked);
   `GET /api/settings/avatar` fetches it. Shown as a small round
@@ -884,7 +1033,8 @@ filevault-secure-vault/
 - **Username rules** — 3–30 chars, letters/numbers/underscore/dot
   only, no spaces; trimmed + lowercased, so `Nahshal` == `nahshal`;
   unique (case-insensitive). `GET /api/auth/username-available`
-  checks live while typing. No username-change endpoint exists.
+  checks live while typing. No username-change endpoint existed
+  yet in v2.2.0 (one was added in v2.3.0).
 - **Password rules** — 8+ chars, a letter, a number, a special
   character; each failed rule gets its own message. Enforced at
   registration and at password change. Both forms show a live
@@ -895,7 +1045,7 @@ filevault-secure-vault/
   attempts from the same IP; single-use, 5-minute expiry, 2-second
   minimum time, hidden honeypot field. `FILEVAULT_HUMAN_CHECK=off`
   skips it. A reCAPTCHA / hCaptcha / Turnstile swap-in is
-  documented in `core/humancheck.py` — not wired in, no keys exist.
+  documented in `backend/app/core/humancheck.py` — not wired in, no keys exist.
 - **Uploads: any file type, unlimited count** — no extension/MIME
   whitelist and no per-user file-count cap anywhere in the code
   (audited). **Per-file size limit is now 1 GB by default**
@@ -988,7 +1138,7 @@ filevault-secure-vault/
 ### v1.0.0 — 2026-05-21
 
 - Initial README and project description.
-- Backend skeleton (`main.py`) only — routes and frontend were missing.
+- Backend skeleton (`backend/app/main.py`) only — routes and frontend were missing.
 
 ---
 

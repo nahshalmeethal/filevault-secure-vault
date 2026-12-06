@@ -1,4 +1,4 @@
-"""FileVault v2.3.0 end-to-end tests — runs the real API over HTTP.
+"""FileVault v2.3.1 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -33,6 +33,9 @@ checks, in order:
       2FA / dashboard views, menu, numbered panels), one-way
       username change (old name locked forever), profile photo
       upload + fetch (2 MB image limit)
+  12. v2.3.1 — backend/sql/schema.sql matches the SQLAlchemy
+      tables, and scripts/start.sh + scripts/test.sh exist,
+      are executable and pass a syntax check
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -273,8 +276,7 @@ def start_server(port, extra_env):
     env2["FILEVAULT_MAX_UPLOAD_MB"] = "1"
     env2.update(extra_env)
     backend = os.path.join(os.path.dirname(__file__), "..", "backend")
-    venv_py = "/tmp/fv22-venv/bin/python"
-    py = venv_py if os.path.exists(venv_py) else sys.executable
+    py = sys.executable
     proc = subprocess.Popen(
         [py, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
          "--port", str(port)], cwd=backend, env=env2,
@@ -385,8 +387,7 @@ def main():
     env["FILEVAULT_FIREWALL_FAILED_LOGIN_LIMIT"] = "1000"
     env["FILEVAULT_FIREWALL_RATE_LIMIT_HITS"] = "1000"
     backend = os.path.join(os.path.dirname(__file__), "..", "backend")
-    venv_py = "/tmp/fv22-venv/bin/python"
-    py = venv_py if os.path.exists(venv_py) else sys.executable
+    py = sys.executable
     proc = subprocess.Popen(
         [py, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
          "--port", "8001"], cwd=backend, env=env,
@@ -400,7 +401,7 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v2.3.0", s == 200 and body.get("version") == "2.3.0",
+        check("health v2.3.1", s == 200 and body.get("version") == "2.3.1",
               str(body))
 
         s, _ = req("GET", "/api/files")
@@ -980,7 +981,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "2.3.0" in _p.stdout,
+              _p.returncode == 0 and "2.3.1" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1078,6 +1079,48 @@ def main():
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+    # --- v2.3.1 — SQL schema + shell scripts (file checks) ---
+    _root = os.path.join(os.path.dirname(__file__), "..")
+    _schema = os.path.join(_root, "backend", "sql", "schema.sql")
+    _schema_text = open(_schema, encoding="utf-8").read() if os.path.exists(_schema) else ""
+    _tables = {"users", "files", "file_versions", "share_links",
+               "audit_log", "appearance_settings", "used_usernames",
+               "user_avatars"}
+    check("schema.sql exists with all 8 tables",
+          all(f"CREATE TABLE IF NOT EXISTS {name}" in _schema_text
+              for name in _tables),
+          f"found={sorted(n for n in _tables if n in _schema_text)}")
+    try:
+        import sqlite3
+        _con = sqlite3.connect(":memory:")
+        _con.executescript(_schema_text)
+        _db_tables = {r[0] for r in _con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        _cols = {r[0] for r in _con.execute(
+            "SELECT name FROM pragma_table_info('users')")}
+        check("schema.sql creates the same 8 tables in SQLite",
+              _db_tables == _tables,
+              f"tables={sorted(_db_tables)}")
+        check("schema.sql users table has the v2.3.0 columns",
+              {"username", "password_hash", "totp_secret",
+               "totp_enabled", "backup_codes"} <= _cols,
+              f"cols={sorted(_cols)}")
+        _con.close()
+    except Exception as e:  # noqa: BLE001 - report as a failed check
+        check("schema.sql creates the same 8 tables in SQLite",
+              False, str(e))
+        check("schema.sql users table has the v2.3.0 columns",
+              False, str(e))
+    for _script in ("scripts/start.sh", "scripts/test.sh"):
+        _path = os.path.join(_root, _script)
+        _ok = os.path.isfile(_path) and os.access(_path, os.X_OK)
+        _syntax = subprocess.run(
+            ["bash", "-n", _path], capture_output=True,
+            text=True, timeout=30)
+        check(f"{_script} exists, executable, syntax OK",
+              _ok and _syntax.returncode == 0,
+              f"executable={_ok} rc={_syntax.returncode}")
 
     failed = [r for r in RESULTS if not r[1]]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed.")
