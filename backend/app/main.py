@@ -1,4 +1,9 @@
-"""VAULT API — FastAPI entry point (v2.4.0).
+"""VAULT API — FastAPI entry point (v2.6.0).
+
+v2.6.0 — storage usage indicator:
+  - GET /api/files/usage reports the logged-in user's file
+    count, current-version bytes, total versions, all-version
+    bytes and a per-category breakdown.
 
 v2.5.0 — human check removed + permanent storage:
   - No human verification anywhere: no challenge endpoint,
@@ -107,7 +112,7 @@ from app.routes import auth, files, settings, shares
 # the server starts accepting requests.
 validate_production_config()
 
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 
 app = FastAPI(
     title="VAULT API",

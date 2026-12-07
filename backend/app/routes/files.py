@@ -237,6 +237,13 @@ def list_files(current: dict = Depends(get_current_user),
     return storage.list_metadata(current["username"], db)
 
 
+@router.get("/usage")
+def storage_usage(current: dict = Depends(get_current_user),
+                  db: Session = Depends(get_db)):
+    """Storage usage for the logged-in user (v2.6.0)."""
+    return storage.usage(current["username"], db)
+
+
 @router.get("/audit")
 def list_audit(current: dict = Depends(get_current_user),
                db: Session = Depends(get_db)):

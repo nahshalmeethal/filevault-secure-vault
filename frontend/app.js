@@ -1,11 +1,12 @@
-/* VAULT web app v2.5.0 — jet black + gold armor design.
+/* VAULT web app v2.6.0 — jet black + gold armor design.
    Views: login → register → 2FA → dashboard (upload / recent /
    all files / settings panels). Talks to the FastAPI backend on
    the same origin. Features: JWT login + optional TOTP 2FA (off
    by default), file versions, share links, live sync over
    WebSocket, client-side WebCrypto encryption (default),
    multi-file upload, per-user appearance customization,
-   username/password rules. No human check, no captcha. */
+   username/password rules, storage usage indicator. No human
+   check, no captcha. */
 const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem("fv_token") || "";
 let currentUser = localStorage.getItem("fv_user") || "";
@@ -434,7 +435,25 @@ function fileItem(f) {
   li.append(name, meta, dl, ver, sh, del);
   return li;
 }
+function formatBytes(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+  if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + " MB";
+  return (n / 1024 / 1024 / 1024).toFixed(2) + " GB";
+}
+async function refreshUsage() {
+  try {
+    const u = await api("/api/files/usage");
+    const line = $("usageLine");
+    if (!line) return;
+    const extra = u.total_versions > u.file_count
+      ? ` · ${u.total_versions} versions using ${formatBytes(u.total_version_bytes)} in total`
+      : "";
+    line.textContent = `Storage: ${u.file_count} file${u.file_count === 1 ? "" : "s"} · ${formatBytes(u.total_bytes)}${extra}`;
+  } catch { /* usage is a nicety — the file list still works without it */ }
+}
 async function refreshList() {
+  refreshUsage();
   try {
     const files = await api("/api/files");
     const q = ($("search").value || "").toLowerCase();

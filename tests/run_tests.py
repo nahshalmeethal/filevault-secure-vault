@@ -1,4 +1,4 @@
-"""VAULT v2.5.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v2.6.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -39,6 +39,9 @@ checks, in order:
       box, no honeypot): register + login work with username +
       password only, even after failed logins; accounts are
       stored in the database (checked in the SQLite file)
+  14. v2.6.0 — storage usage: GET /api/files/usage reports file
+      count, current-version bytes and all-version bytes, and
+      rejects unauthenticated requests
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -376,11 +379,13 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v2.5.0", s == 200 and body.get("version") == "2.5.0",
+        check("health v2.6.0", s == 200 and body.get("version") == "2.6.0",
               str(body))
 
         s, _ = req("GET", "/api/files")
         check("unauthenticated list rejected", s == 401, f"status={s}")
+        s, _ = req("GET", "/api/files/usage")
+        check("unauthenticated usage rejected", s == 401, f"status={s}")
 
         s, reg = register_user("alice", "AlicePass123!")
         check("register alice", s == 201, str(reg))
@@ -452,6 +457,28 @@ def main():
                    token=token)
         check("restore of a missing version rejected", s == 404,
               f"status={s}")
+
+        # --- Storage usage (v2.6.0) ---
+        s, u = req("GET", "/api/files/usage", token=token)
+        check("usage: 1 file, current bytes = latest version, "
+              "all versions counted",
+              s == 200 and u.get("file_count") == 1
+              and u.get("total_bytes") == len(V2_CONTENT)
+              and u.get("total_versions") == 2
+              and u.get("total_version_bytes")
+              == len(ORIGINAL) + len(V2_CONTENT),
+              str(u))
+        check("usage: category breakdown matches the upload",
+              s == 200 and u.get("by_category", {}).get(
+                  "Test", {}).get("files") == 1
+              and u.get("by_category", {}).get(
+                  "Test", {}).get("bytes") == len(V2_CONTENT),
+              str(u.get("by_category")))
+        s, u_bob = req("GET", "/api/files/usage", token=bob)
+        check("usage is per-user: bob has 0 files",
+              s == 200 and u_bob.get("file_count") == 0
+              and u_bob.get("total_bytes") == 0
+              and u_bob.get("total_versions") == 0, str(u_bob))
 
         # --- Sharing (Enhancement 3) ---
         s, bad_share = req("POST", f"/api/files/{fid}/share",
@@ -982,7 +1009,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "2.5.0" in _p.stdout,
+              _p.returncode == 0 and "2.6.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to

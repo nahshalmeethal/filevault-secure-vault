@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (pending approval, not live yet): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) is still pending maintainer review, and it will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v2.5.0** · MIT License
+**Version: v2.6.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v2.5.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v2.6.0-brightgreen)](README.md)
 
 ---
 
@@ -58,6 +58,7 @@ This project was built to show, in working code:
 - **User login** with JWT tokens and TOTP two-factor auth
 - **Safe sharing** — password-protected links, no account needed
 - **File versioning** — old versions are kept, and can be restored
+- **Storage usage** — see file count and space used, including old versions, in All files
 - **Live sync** — changes appear in your open tabs instantly
 - **Website only** — runs in the browser, nothing to install
 
@@ -70,6 +71,7 @@ In an era where data breaches are common, FileVault gives you:
 - ✅ **Two-factor auth (optional)** — off by default, TOTP codes + one-time backup codes when you turn it on
 - ✅ **Share safely** — a link + a password, with expiry and revoke
 - ✅ **Version history** — upload a new version, keep the old ones
+- ✅ **Storage usage** — a line in All files shows how many files you have and how much space they use, counting old versions too
 - ✅ **Tamper detection** — decryption fails if a file is changed
 - ✅ **Secure deletion** — deleted files are overwritten before removal
 - ✅ **Audit log** — every upload, download, share and delete is recorded
@@ -482,7 +484,7 @@ python tests\run_tests.py
 
 This starts a test server, migrates sample v1.1.0 data, registers
 users, and tests auth, 2FA, versioning, sharing, client-side
-encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.5.0 count — 145).
+encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.6.0 count — 149).
 
 ### Upgrading from v1.1.0
 
@@ -839,7 +841,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v2.5.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v2.6.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -907,6 +909,20 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v2.6.0 (storage usage indicator)
+
+- **Storage usage** — new `GET /api/files/usage` endpoint
+  reports, for the logged-in user only: file count, bytes used
+  by current versions, total versions, bytes used by all
+  versions, and a per-category breakdown. Unauthenticated
+  requests are rejected (401).
+- **All files panel** — shows a "Storage: N files · X KB"
+  line under the search box, so you can see at a glance how
+  much space your vault uses, including old versions.
+- **Tests:** `tests/run_tests.py` now has **149 checks, all passing**
+  (was 145 in v2.5.0): unauthenticated usage rejected, usage
+  counts after versioning, per-user isolation (bob sees 0 files).
 
 ### v2.5.0 (human check + username lock removed, permanent storage ready)
 

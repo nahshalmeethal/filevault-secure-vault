@@ -111,6 +111,43 @@ def list_metadata(owner: str, db: Session | None = None) -> list[dict]:
             db.close()
 
 
+def usage(owner: str, db: Session | None = None) -> dict:
+    """Storage usage for one owner (v2.6.0).
+
+    file_count / total_bytes cover the current version of each file;
+    total_versions / total_version_bytes cover every stored version,
+    so old versions count towards the space the vault uses.
+    """
+    close = False
+    if db is None:
+        db = db_session()
+        close = True
+    try:
+        files = db.query(File).filter(File.owner == owner).all()
+        file_ids = [f.file_id for f in files]
+        versions = (
+            db.query(FileVersion)
+            .filter(FileVersion.file_id.in_(file_ids)).all()
+            if file_ids else []
+        )
+        by_category: dict[str, dict] = {}
+        for f in files:
+            cat = f.category or "Uncategorized"
+            entry = by_category.setdefault(cat, {"files": 0, "bytes": 0})
+            entry["files"] += 1
+            entry["bytes"] += f.size or 0
+        return {
+            "file_count": len(files),
+            "total_bytes": sum(f.size or 0 for f in files),
+            "total_versions": len(versions),
+            "total_version_bytes": sum(v.size or 0 for v in versions),
+            "by_category": by_category,
+        }
+    finally:
+        if close:
+            db.close()
+
+
 def find_by_filename(owner: str, filename: str,
                      db: Session) -> File | None:
     return (
