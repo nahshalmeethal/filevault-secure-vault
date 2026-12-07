@@ -33,7 +33,7 @@ from .config import (
 )
 from .database import (
     AppearanceSettings, AuditLog, File, ShareLink, User, UserAvatar,
-    get_db,
+    WebAuthnCredential, get_db,
 )
 
 _bearer = HTTPBearer(auto_error=False)
@@ -163,6 +163,8 @@ def change_username(old_username: str, new_username: str,
         AppearanceSettings.username == old).update({"username": new})
     db.query(UserAvatar).filter(UserAvatar.username == old).update(
         {"username": new})
+    db.query(WebAuthnCredential).filter(
+        WebAuthnCredential.username == old).update({"username": new})
     user.username = new
     db.commit()
     return new

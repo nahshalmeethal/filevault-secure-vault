@@ -1,0 +1,1 @@
+{"dependencies":{"react":"^19.3.1","react-dom":"^19.3.1"},"description":"VAULT web frontend — React app, built to a static bundle served by the FastAPI backend","devDependencies":{"esbuild":"^0.28.2"},"license":"MIT","name":"filevault-frontend","private":true,"scripts":{"build":"esbuild src/index.jsx --bundle --minify --jsx=automatic --outfile=dist/bundle.js"},"version":"3.0.0"}

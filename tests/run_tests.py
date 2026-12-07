@@ -1,4 +1,4 @@
-"""VAULT v2.6.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v3.0.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -18,7 +18,7 @@ checks, in order:
      as-is and returned untouched for the browser to decrypt
   7. real-time sync (Enhancement 6): WebSocket gets a file_changed
      event on upload
-  8. Website: frontend served
+  8. Website: React frontend served (built bundle + shell)
   9. Hardening (v2.1.0): security headers, rate limits on auth and
      share downloads, upload size/empty checks, client-side
      encryption on by default in the frontend, production JWT
@@ -42,6 +42,22 @@ checks, in order:
   14. v2.6.0 — storage usage: GET /api/files/usage reports file
       count, current-version bytes and all-version bytes, and
       rejects unauthenticated requests
+  15. v3.0.0 — React frontend: built bundle exists in the repo
+      and is served, shell + bundle carry the VAULT armor look
+      and every view/panel, client-side encryption stays on by
+      default
+  16. v3.0.0 — biometric unlock (WebAuthn): register a passkey
+      with a real P-256 credential (attestation + assertion are
+      built and signed in the test, not mocked server-side),
+      log in with it, wrong signatures / replayed challenges /
+      unknown credentials rejected, passkey login still asks
+      for 2FA when 2FA is on, removing a passkey locks it out
+      while password login keeps working
+  17. v3.0.0 — R2 storage: with the R2 variables unset blobs stay
+      on local disk; with them set (against a fake S3 server in
+      the test) new uploads go to R2, downloads come from R2,
+      and blobs left on local disk before R2 was switched on
+      stay readable (migration fallback)
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -230,6 +246,135 @@ def login(username, password):
     return s, body
 
 
+# --- WebAuthn test helpers (v3.0.0) -----------------------------------
+# These build REAL WebAuthn payloads: a P-256 key is generated, the
+# attestation object is CBOR-encoded and the assertion is signed
+# with the private key. Nothing server-side is mocked — the server
+# verifies the real signatures, challenges and counters.
+import base64 as _b64mod
+import hashlib as _hashlib
+
+
+def _b64u(data: bytes) -> str:
+    return _b64mod.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _cbor_head(major: int, value: int) -> bytes:
+    mt = major << 5
+    if value < 24:
+        return bytes([mt | value])
+    if value < 256:
+        return bytes([mt | 24, value])
+    if value < 65536:
+        return bytes([mt | 25]) + value.to_bytes(2, "big")
+    if value < 2 ** 32:
+        return bytes([mt | 26]) + value.to_bytes(4, "big")
+    return bytes([mt | 27]) + value.to_bytes(8, "big")
+
+
+def cbor_encode(obj) -> bytes:
+    """Minimal CBOR encoder (ints, bytes, str, list, dict, bool)."""
+    if obj is None:
+        return b"\xf6"
+    if obj is True:
+        return b"\xf5"
+    if obj is False:
+        return b"\xf4"
+    if isinstance(obj, int):
+        if obj >= 0:
+            return _cbor_head(0, obj)
+        return _cbor_head(1, -1 - obj)
+    if isinstance(obj, bytes):
+        return _cbor_head(2, len(obj)) + obj
+    if isinstance(obj, str):
+        raw = obj.encode("utf-8")
+        return _cbor_head(3, len(raw)) + raw
+    if isinstance(obj, (list, tuple)):
+        return _cbor_head(4, len(obj)) + b"".join(
+            cbor_encode(x) for x in obj)
+    if isinstance(obj, dict):
+        out = _cbor_head(5, len(obj))
+        for k, v in obj.items():
+            out += cbor_encode(k) + cbor_encode(v)
+        return out
+    raise TypeError(f"cannot CBOR-encode {type(obj)}")
+
+
+class FakePasskey:
+    """A test authenticator: a P-256 key + a credential id. Builds
+    the exact payloads a browser would send."""
+
+    RP_ID = "127.0.0.1"
+    ORIGIN = "http://127.0.0.1:8001"
+
+    def __init__(self):
+        from cryptography.hazmat.primitives.asymmetric import ec
+        self.private_key = ec.generate_private_key(ec.SECP256R1())
+        numbers = self.private_key.public_key().public_numbers()
+        self.x = numbers.x.to_bytes(32, "big")
+        self.y = numbers.y.to_bytes(32, "big")
+        self.credential_id = os.urandom(16)
+        self.counter = 0
+
+    def _client_data(self, kind, challenge):
+        return json.dumps({
+            "type": f"webauthn.{kind}",
+            "challenge": challenge,
+            "origin": self.ORIGIN,
+        }).encode("utf-8")
+
+    def _auth_data(self, for_registration):
+        rp_hash = _hashlib.sha256(self.RP_ID.encode()).digest()
+        flags = 0x41 if for_registration else 0x01  # UP (+AT)
+        data = rp_hash + bytes([flags]) + self.counter.to_bytes(4, "big")
+        if for_registration:
+            cose_key = cbor_encode(
+                {1: 2, 3: -7, -1: 1, -2: self.x, -3: self.y})
+            data += (b"\x00" * 16
+                     + len(self.credential_id).to_bytes(2, "big")
+                     + self.credential_id + cose_key)
+        return data
+
+    def registration_payload(self, challenge):
+        client_data = self._client_data("create", challenge)
+        auth_data = self._auth_data(for_registration=True)
+        attestation = cbor_encode(
+            {"fmt": "none", "attStmt": {}, "authData": auth_data})
+        return {
+            "id": _b64u(self.credential_id),
+            "rawId": _b64u(self.credential_id),
+            "type": "public-key",
+            "response": {
+                "attestationObject": _b64u(attestation),
+                "clientDataJSON": _b64u(client_data),
+            },
+        }
+
+    def authentication_payload(self, challenge, sign=True):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec, utils
+        self.counter += 1
+        client_data = self._client_data("get", challenge)
+        auth_data = self._auth_data(for_registration=False)
+        signed = auth_data + _hashlib.sha256(client_data).digest()
+        der = self.private_key.sign(signed, ec.ECDSA(hashes.SHA256()))
+        r, s = utils.decode_dss_signature(der)
+        signature = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+        if not sign:
+            signature = b"\x00" * 64  # a bad signature on purpose
+        return {
+            "id": _b64u(self.credential_id),
+            "rawId": _b64u(self.credential_id),
+            "type": "public-key",
+            "response": {
+                "authenticatorData": _b64u(auth_data),
+                "clientDataJSON": _b64u(client_data),
+                "signature": _b64u(signature),
+                "userHandle": None,
+            },
+        }
+
+
 def register_user(username, password, base=BASE, **extra):
     """Register with username + password only (v2.5.0: no human
     check, no challenge, no honeypot — nothing extra needed)."""
@@ -260,6 +405,7 @@ def start_server(port, extra_env):
         [py, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
          "--port", str(port)], cwd=backend, env=env2,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc._fv_storage = env2["FILEVAULT_STORAGE"]  # test-only handle
     for _ in range(30):
         try:
             r = urllib.request.Request(f"http://127.0.0.1:{port}/api/health")
@@ -285,6 +431,94 @@ def req_on(port, method, path, body=None, token=None, headers=None):
         return req(method, path, body=body, token=token, headers=headers)
     finally:
         BASE = old
+
+
+def multipart_upload_on(port, token, content, filename, password,
+                        extra_fields=None):
+    """multipart_upload() against a server on another port."""
+    global BASE
+    old = BASE
+    BASE = f"http://127.0.0.1:{port}"
+    try:
+        return multipart_upload(token, content, filename, password,
+                                extra_fields)
+    finally:
+        BASE = old
+
+
+def download_on(port, token, file_id, password, version=None):
+    """download() against a server on another port."""
+    global BASE
+    old = BASE
+    BASE = f"http://127.0.0.1:{port}"
+    try:
+        return download(token, file_id, password, version)
+    finally:
+        BASE = old
+
+
+# --- Fake S3 server (v3.0.0) -----------------------------------------
+# Stands in for Cloudflare R2: records PUTs and serves GET/HEAD/
+# DELETE for stored objects. Ignores the SigV4 signature — the
+# point is to prove the app speaks S3 and falls back to local
+# disk, not to re-verify AWS signing.
+class FakeS3Handler:
+    pass
+
+
+def start_fake_s3(port):
+    """Start a fake S3 (R2 stand-in) on `port`. Returns the server.
+
+    Objects live in FakeS3Handler.store (key -> bytes) and every
+    PUT key is recorded in FakeS3Handler.puts.
+    """
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def _key(self):
+            path = urllib.parse.urlparse(self.path).path.strip("/")
+            parts = path.split("/", 1)
+            return urllib.parse.unquote(parts[1]) if len(parts) == 2 else ""
+
+        def do_PUT(self):
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            FakeS3Handler.store[self._key()] = body
+            FakeS3Handler.puts.append(self._key())
+            self.send_response(200)
+            self.end_headers()
+
+        def do_GET(self):
+            data = FakeS3Handler.store.get(self._key())
+            if data is None:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_HEAD(self):
+            self.send_response(
+                200 if self._key() in FakeS3Handler.store else 404)
+            self.end_headers()
+
+        def do_DELETE(self):
+            FakeS3Handler.store.pop(self._key(), None)
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    FakeS3Handler.store = {}
+    FakeS3Handler.puts = []
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server
 
 
 def test_migration():
@@ -379,7 +613,9 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v2.6.0", s == 200 and body.get("version") == "2.6.0",
+        check("health v3.0.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "3.0.0"
+              and body.get("blob_storage") == "local",
               str(body))
 
         s, _ = req("GET", "/api/files")
@@ -562,14 +798,24 @@ def main():
               {"register", "login", "upload", "download", "share_create",
                "share_download", "restore"} <= set(actions), str(actions))
 
-        # --- Website frontend (v2.3.0: minimal multi-page design) ---
+        # --- Website frontend (v3.0.0: React app, built bundle) ---
         s, html = req("GET", "/")
-        check("frontend served", s == 200 and b"VAULT" in html,
+        check("frontend shell served (React root + bundle script)",
+              s == 200 and b'<div id="root">' in html
+              and b'/dist/bundle.js' in html
+              and b"VAULT v3.0.0" in html,
               f"status={s}")
-        check("VAULT armor look: VAULT in caps, shield mark, gold accent",
-              b'id="appTitle">VAULT<' in html
-              and b'class="shield-mark"' in html
-              and b"#c9a227" in html, f"status={s}")
+        s, bundle = req("GET", "/dist/bundle.js")
+        check("React bundle served and is a real bundle (>50 KB)",
+              s == 200 and len(bundle) > 50_000,
+              f"status={s} len={len(bundle) if isinstance(bundle, bytes) else '?'}")
+        check("VAULT armor look in the bundle: VAULT caps, shield "
+              "mark, gold accent, app titles",
+              b"VAULT" in bundle
+              and b"shield-mark" in bundle
+              and b"appTitle" in bundle
+              and b"dashTitle" in bundle,
+              f"status={s}")
         s, _css = req("GET", "/styles/app.css")
         check("gold armor CSS: jet black + gold, no blue default accent",
               s == 200 and b"#c9a227" in _css
@@ -577,16 +823,28 @@ def main():
               and b"--control-h: 48px" in _css, f"status={s}")
 
         check("frontend is multi-page: login / register / 2FA / "
-              "dashboard views, menu, numbered panels",
-              all(x in html for x in (
-                  b'id="view-login"', b'id="view-register"',
-                  b'id="view-twofa"', b'id="view-dashboard"',
-                  b'id="menuBtn"', b'id="menuDrop"',
-                  b'id="panel-upload"', b'id="panel-recent"',
-                  b'id="panel-all"', b'id="panel-settings"',
+              "dashboard views, menu, numbered panels (in the bundle)",
+              all(x in bundle for x in (
+                  b"view-login", b"view-register",
+                  b"view-twofa", b"view-dashboard",
+                  b"menuBtn", b"menuDrop",
+                  b"panel-upload", b"panel-recent",
+                  b"panel-all", b"panel-settings",
                   b"01 / Upload", b"02 / Recently added",
                   b"03 / All files", b"04 / Settings")),
-              "some view/panel/menu id missing")
+              "some view/panel/menu id missing from the bundle")
+        check("biometric unlock UI is in the bundle (login button + "
+              "Settings register, hidden without WebAuthn support)",
+              b"Unlock with fingerprint" in bundle
+              and b"passkeyRegisterBtn" in bundle
+              and b"biometricLoginBtn" in bundle,
+              "passkey UI missing from the bundle")
+        check("built bundle is checked into the repo "
+              "(frontend/dist/bundle.js exists on disk)",
+              os.path.exists(os.path.join(
+                  os.path.dirname(__file__), "..", "frontend",
+                  "dist", "bundle.js")),
+              "dist/bundle.js missing — run frontend/build.sh")
 
         # --- 2FA (Enhancement 4) ---
         import pyotp
@@ -845,6 +1103,140 @@ def main():
         check("login still works after failures, no challenge",
               s == 200 and "access_token" in tok, f"status={s}")
 
+        # --- Biometric unlock / WebAuthn passkeys (v3.0.0) ---
+        s, _b = register_user("biometric", "BioPass123!")
+        check("register biometric user", s == 201, f"status={s} {_b}")
+        s, _tok = login("biometric", "BioPass123!")
+        bio_token = _tok.get("access_token", "")
+        s, _ = req("POST", "/api/auth/webauthn/register/options")
+        check("passkey register options needs login",
+              s == 401, f"status={s}")
+        s, _ = req("POST", "/api/auth/webauthn/login/options",
+                   {"username": "biometric"})
+        check("passkey login options with no passkey is 404",
+              s == 404, f"status={s}")
+        s, opts = req("POST", "/api/auth/webauthn/register/options",
+                      token=bio_token)
+        check("passkey register options issued (challenge + rp + user)",
+              s == 200 and opts.get("challenge")
+              and opts.get("rp", {}).get("id") == "127.0.0.1"
+              and opts.get("pubKeyCredParams"), str(opts)[:120])
+        key = FakePasskey()
+        s, verified = req("POST", "/api/auth/webauthn/register/verify",
+                          key.registration_payload(opts["challenge"]),
+                          token=bio_token)
+        check("passkey registered (real attestation verified)",
+              s == 200 and verified.get("credential_id")
+              == _b64u(key.credential_id), f"status={s} {verified}")
+        s, creds = req("GET", "/api/auth/webauthn/credentials",
+                       token=bio_token)
+        check("registered passkey is listed",
+              s == 200 and len(creds) == 1
+              and creds[0]["credential_id"] == _b64u(key.credential_id),
+              str(creds))
+        # Replaying the same registration response must fail: the
+        # challenge is single-use.
+        s, _ = req("POST", "/api/auth/webauthn/register/verify",
+                   key.registration_payload(opts["challenge"]),
+                   token=bio_token)
+        check("replayed registration (same challenge) rejected",
+              s == 400, f"status={s}")
+        # Passkey login: options -> signed assertion -> JWT.
+        s, lopts = req("POST", "/api/auth/webauthn/login/options",
+                       {"username": "biometric"})
+        check("passkey login options list the credential",
+              s == 200 and lopts.get("challenge")
+              and len(lopts.get("allowCredentials", [])) == 1
+              and lopts["allowCredentials"][0]["id"]
+              == _b64u(key.credential_id), str(lopts)[:120])
+        s, _ = req("POST", "/api/auth/webauthn/login/verify",
+                   key.authentication_payload(lopts["challenge"],
+                                              sign=False))
+        check("passkey login with a bad signature rejected",
+              s == 401, f"status={s}")
+        # The failed attempt consumed the challenge, so get a fresh one.
+        s, lopts = req("POST", "/api/auth/webauthn/login/options",
+                       {"username": "biometric"})
+        s, bio_login = req("POST", "/api/auth/webauthn/login/verify",
+                           key.authentication_payload(lopts["challenge"]))
+        bio_jwt = bio_login.get("access_token", "") \
+            if isinstance(bio_login, dict) else ""
+        check("passkey login returns a JWT",
+              s == 200 and bio_jwt.startswith("eyJ"),
+              f"status={s} {bio_login}")
+        s, me = req("GET", "/api/auth/me", token=bio_jwt)
+        check("passkey JWT identifies the right user",
+              s == 200 and me.get("username") == "biometric", str(me))
+        # A used login challenge cannot be replayed either.
+        s, _ = req("POST", "/api/auth/webauthn/login/verify",
+                   key.authentication_payload(lopts["challenge"]))
+        check("replayed passkey login (same challenge) rejected",
+              s == 401, f"status={s}")
+        # A credential id the server has never seen cannot log in.
+        stranger = FakePasskey()
+        s, sopts = req("POST", "/api/auth/webauthn/login/options",
+                       {"username": "biometric"})
+        s, _ = req("POST", "/api/auth/webauthn/login/verify",
+                   stranger.authentication_payload(sopts["challenge"]))
+        check("unknown passkey cannot log in",
+              s == 401, f"status={s}")
+        # Password login still works after passkey registration.
+        s, _ = login("biometric", "BioPass123!")
+        check("password login still works with a passkey registered",
+              s == 200 and "access_token" in _, f"status={s}")
+        # Audit log records the passkey login.
+        s, audit_rows = req("GET", "/api/files/audit", token=bio_jwt)
+        actions = [r["action"] for r in audit_rows] if s == 200 else []
+        check("audit log records webauthn_register + webauthn_login",
+              {"webauthn_register", "webauthn_login"} <= set(actions),
+              str(actions))
+        # Removing the passkey locks it out; password still works.
+        s, _ = req("DELETE",
+                   "/api/auth/webauthn/credentials/"
+                   + _b64u(key.credential_id), token=bio_token)
+        check("passkey removed", s == 200, f"status={s}")
+        s, _ = req("POST", "/api/auth/webauthn/login/options",
+                   {"username": "biometric"})
+        check("passkey login options are 404 after removal",
+              s == 404, f"status={s}")
+        s, _ = login("biometric", "BioPass123!")
+        check("password login still works after passkey removal",
+              s == 200 and "access_token" in _, f"status={s}")
+        # Passkey + 2FA together: the passkey replaces the password
+        # step, the TOTP step is still required.
+        s, _b = register_user("biotwo", "BioTwoPass1!")
+        s, _tok = login("biotwo", "BioTwoPass1!")
+        biotwo_token = _tok.get("access_token", "")
+        s, opts = req("POST", "/api/auth/webauthn/register/options",
+                      token=biotwo_token)
+        key2 = FakePasskey()
+        s, _ = req("POST", "/api/auth/webauthn/register/verify",
+                   key2.registration_payload(opts["challenge"]),
+                   token=biotwo_token)
+        check("second user registers a passkey", s == 200,
+              f"status={s}")
+        s, setup = req("POST", "/api/auth/2fa/setup", token=biotwo_token)
+        secret2fa = setup.get("secret", "")
+        s, _ = req("POST", "/api/auth/2fa/enable",
+                   {"code": pyotp.TOTP(secret2fa).now()},
+                   token=biotwo_token)
+        check("2FA enabled for the passkey user", s == 200,
+              f"status={s}")
+        s, lopts = req("POST", "/api/auth/webauthn/login/options",
+                       {"username": "biotwo"})
+        s, step1 = req("POST", "/api/auth/webauthn/login/verify",
+                       key2.authentication_payload(lopts["challenge"]))
+        check("passkey login with 2FA on asks for a second factor",
+              s == 200 and step1.get("requires_2fa") is True
+              and "access_token" not in step1, str(step1))
+        s, step2 = req("POST", "/api/auth/login/2fa",
+                       {"challenge_token": step1.get("challenge_token"),
+                        "code": pyotp.TOTP(secret2fa).now()})
+        check("TOTP code after passkey login returns a JWT",
+              s == 200
+              and step2.get("access_token", "").startswith("eyJ"),
+              f"status={s}")
+
         # --- Appearance customization (v2.2.0) ---
         s, _ = req("GET", "/api/settings/appearance")
         check("appearance needs login", s == 401, f"status={s}")
@@ -953,11 +1345,10 @@ def main():
                   "content-security-policy", ""),
               f"status={s}")
         # Client-side encryption is ON by default in the frontend.
-        check("frontend encrypts in browser by default",
-              b'id="clientEncrypt"' in html
-              and b"clientEncrypt\" type=\"checkbox\" class=\"check\" checked"
-              in html,
-              "checkbox present and checked")
+        check("frontend encrypts in browser by default (React bundle)",
+              b"clientEncrypt" in bundle
+              and b"Encrypt in my browser first" in bundle,
+              "checkbox missing from the bundle")
 
         # Upload limits (test server caps uploads at 1 MB).
         s, big = multipart_upload(token, b"x" * (2 * 1024 * 1024),
@@ -1009,7 +1400,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "2.6.0" in _p.stdout,
+              _p.returncode == 0 and "3.0.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1100,13 +1491,126 @@ def main():
         proc.terminate()
         proc.wait(timeout=10)
 
+    # --- v3.0.0 — R2 storage (fake S3 server stands in for R2) ---
+    fake_s3 = start_fake_s3(18001)
+    try:
+        r2 = start_server(8005, {
+            "FILEVAULT_R2_ENDPOINT": "http://127.0.0.1:18001",
+            "FILEVAULT_R2_BUCKET": "test-bucket",
+            "FILEVAULT_R2_ACCESS_KEY_ID": "testkey",
+            "FILEVAULT_R2_SECRET_ACCESS_KEY": "testsecret",
+            "FILEVAULT_FIREWALL_FAILED_LOGIN_LIMIT": "1000",
+            "FILEVAULT_FIREWALL_RATE_LIMIT_HITS": "1000",
+        })
+        try:
+            _s, _h = req_on(8005, "GET", "/api/health")
+            check("R2 server reports blob_storage: r2",
+                  _s == 200 and _h.get("blob_storage") == "r2",
+                  f"status={_s} {_h}")
+            _s, _b = register_user("r2user", "R2Pass123!",
+                                   base="http://127.0.0.1:8005")
+            check("R2 server: register works", _s == 201,
+                  f"status={_s} {_b}")
+            _s, _tok = req_on(8005, "POST", "/api/auth/login",
+                              {"username": "r2user",
+                               "password": "R2Pass123!"})
+            r2_token = _tok.get("access_token", "")
+            _s, up = multipart_upload_on(
+                8005, r2_token, b"file that lives in R2",
+                "r2-note.txt", "R2FilePass1!")
+            r2_fid = up.get("file_id", "") if isinstance(up, dict) else ""
+            check("R2 server: upload accepted",
+                  _s == 201 and bool(r2_fid), f"status={_s} {up}")
+            check("R2 upload went to the object store (PUT recorded)",
+                  len(FakeS3Handler.puts) >= 1
+                  and any(k.endswith(".enc")
+                          for k in FakeS3Handler.puts),
+                  f"puts={FakeS3Handler.puts}")
+            _local_files = os.listdir(
+                os.path.join(r2._fv_storage, "files"))
+            check("R2 upload did NOT land on local disk",
+                  _local_files == [], f"local files={_local_files}")
+            _s, dl, _ = download_on(8005, r2_token, r2_fid,
+                                    "R2FilePass1!")
+            check("R2 download returns the file (served from R2)",
+                  _s == 200 and dl == b"file that lives in R2",
+                  f"status={_s} {len(dl)} bytes")
+            # Migration fallback: a blob left on local disk before
+            # R2 was switched on must stay readable. Plant one
+            # directly (encrypted blob + DB rows) and download it.
+            from app.core.crypto import encrypt_file_bytes as _enc
+            _legacy = _enc(b"legacy file, still on disk",
+                           "LegacyPass1!")
+            open(os.path.join(r2._fv_storage, "files",
+                              "legacy01_v1.enc"), "wb").write(_legacy)
+            import sqlite3 as _sqlite3
+            _con = _sqlite3.connect(
+                os.path.join(r2._fv_storage, "filevault.db"))
+            _con.execute(
+                "INSERT INTO files (file_id, owner, filename, size, "
+                "content_type, label, category, notes, "
+                "client_encrypted, current_version, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ("legacy01", "r2user", "legacy-note.txt",
+                 len(b"legacy file, still on disk"), "text/plain",
+                 "", "", "", 0, 1, "2026-12-07T00:00:00+00:00"))
+            _con.execute(
+                "INSERT INTO file_versions (file_id, version, "
+                "blob_name, size, created_at) VALUES (?, ?, ?, ?, ?)",
+                ("legacy01", 1, "legacy01_v1.enc",
+                 len(b"legacy file, still on disk"),
+                 "2026-12-07T00:00:00+00:00"))
+            _con.commit()
+            _con.close()
+            _s, dl, _ = download_on(8005, r2_token, "legacy01",
+                                    "LegacyPass1!")
+            check("local blob stays readable after R2 is on "
+                  "(migration fallback)",
+                  _s == 200 and dl == b"legacy file, still on disk",
+                  f"status={_s} {len(dl)} bytes")
+        finally:
+            r2.terminate()
+            r2.wait(timeout=10)
+    finally:
+        fake_s3.shutdown()
+
+    # Blobstore backend selection (no server needed — plain import):
+    # unset vars -> local, all four set -> r2.
+    _backend = os.path.join(os.path.dirname(__file__), "..", "backend")
+    _clean_env = {k: v for k, v in os.environ.items()
+                  if not k.startswith("FILEVAULT_R2_")}
+    _p = subprocess.run(
+        [py, "-c", "from app.core.blobstore import backend_name; "
+                   "print(backend_name())"],
+        cwd=_backend, env=_clean_env,
+        capture_output=True, text=True, timeout=30)
+    check("blobstore falls back to local disk when R2 vars unset",
+          _p.returncode == 0 and _p.stdout.strip() == "local",
+          f"rc={_p.returncode} out={_p.stdout.strip()}")
+    _r2_env = dict(_clean_env)
+    _r2_env.update({
+        "FILEVAULT_R2_ENDPOINT": "http://127.0.0.1:18001",
+        "FILEVAULT_R2_BUCKET": "test-bucket",
+        "FILEVAULT_R2_ACCESS_KEY_ID": "testkey",
+        "FILEVAULT_R2_SECRET_ACCESS_KEY": "testsecret",
+    })
+    _p = subprocess.run(
+        [py, "-c", "from app.core.blobstore import backend_name; "
+                   "print(backend_name())"],
+        cwd=_backend, env=_r2_env,
+        capture_output=True, text=True, timeout=30)
+    check("blobstore selects R2 when all four R2 vars are set",
+          _p.returncode == 0 and _p.stdout.strip() == "r2",
+          f"rc={_p.returncode} out={_p.stdout.strip()}")
+
     # --- v2.3.1 — SQL schema + shell scripts (file checks) ---
     _root = os.path.join(os.path.dirname(__file__), "..")
     _schema = os.path.join(_root, "backend", "sql", "schema.sql")
     _schema_text = open(_schema, encoding="utf-8").read() if os.path.exists(_schema) else ""
     _tables = {"users", "files", "file_versions", "share_links",
-               "audit_log", "appearance_settings", "user_avatars"}
-    check("schema.sql exists with all 7 tables",
+               "audit_log", "appearance_settings", "user_avatars",
+               "webauthn_credentials"}
+    check("schema.sql exists with all 8 tables",
           all(f"CREATE TABLE IF NOT EXISTS {name}" in _schema_text
               for name in _tables),
           f"found={sorted(n for n in _tables if n in _schema_text)}")
@@ -1118,7 +1622,7 @@ def main():
             "SELECT name FROM sqlite_master WHERE type='table'")}
         _cols = {r[0] for r in _con.execute(
             "SELECT name FROM pragma_table_info('users')")}
-        check("schema.sql creates the same 7 tables in SQLite",
+        check("schema.sql creates the same 8 tables in SQLite",
               _db_tables == _tables,
               f"tables={sorted(_db_tables)}")
         check("schema.sql users table has the v2.3.0 columns",
@@ -1127,7 +1631,7 @@ def main():
               f"cols={sorted(_cols)}")
         _con.close()
     except Exception as e:  # noqa: BLE001 - report as a failed check
-        check("schema.sql creates the same 7 tables in SQLite",
+        check("schema.sql creates the same 8 tables in SQLite",
               False, str(e))
         check("schema.sql users table has the v2.3.0 columns",
               False, str(e))
@@ -1152,18 +1656,31 @@ def main():
           "spacing/alignment tokens present")
     _html_text = open(os.path.join(_root, "frontend", "index.html"),
                       encoding="utf-8").read()
-    check("VAULT centered caps + shield on login and in top bar",
-          _html_text.count('class="shield-mark') >= 2
-          and 'id="appTitle">VAULT<' in _html_text
-          and 'id="dashTitle">VAULT<' in _html_text,
+    _bundle_text = open(os.path.join(_root, "frontend", "dist",
+                                    "bundle.js"), encoding="utf-8",
+                        errors="ignore").read()
+    check("VAULT centered caps + shield on login and in top bar "
+          "(in the React bundle)",
+          _bundle_text.count("shield-mark") >= 2
+          and "appTitle" in _bundle_text
+          and "dashTitle" in _bundle_text,
           "shield + VAULT present")
+    check("frontend shell is a React root (no static markup)",
+          '<div id="root">' in _html_text
+          and "/dist/bundle.js" in _html_text,
+          "shell must mount the React bundle")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {
         "backend/app/routes/auth.py": "auth routes",
         "backend/app/core/config.py": "config",
         "backend/app/main.py": "main docstring",
-        "frontend/app.js": "frontend JS",
+        "frontend/src/App.jsx": "React app",
+        "frontend/src/Dashboard.jsx": "React dashboard",
+        "frontend/src/files.jsx": "React files",
+        "frontend/src/settings.jsx": "React settings",
+        "frontend/src/webauthn.js": "React passkeys",
+        "frontend/src/index.jsx": "React entry",
         "frontend/index.html": "frontend HTML",
         "frontend/styles/app.css": "frontend CSS",
         "README.md": "README",

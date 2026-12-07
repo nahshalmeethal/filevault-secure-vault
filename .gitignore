@@ -48,7 +48,11 @@ cover/
 
 # Node / frontend
 node_modules/
-frontend/dist/
+
+# The React build output IS committed (frontend/dist/bundle.js) so
+# the backend can serve it with no Node runtime in production.
+# The generic "dist/" ignore above is undone for this one path.
+!frontend/dist/
 
 # OS / editor
 .DS_Store

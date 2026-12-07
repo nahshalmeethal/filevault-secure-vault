@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FileVault — run the end-to-end test suite (v2.3.1).
+# FileVault — run the end-to-end test suite (v3.0.0).
 #
 # Usage (from anywhere):
 #   scripts/test.sh

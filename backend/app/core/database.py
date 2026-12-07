@@ -169,6 +169,26 @@ class UserAvatar(Base):
     updated_at = Column(DateTime, default=_now, nullable=False)
 
 
+class WebAuthnCredential(Base):
+    """Biometric / passkey credentials (v3.0.0).
+
+    One row per registered authenticator (fingerprint / Face ID).
+    Only the public key is stored — no biometric data ever leaves
+    the user's device. A separate table so existing databases gain
+    it automatically via create_all — no migration needed.
+    """
+    __tablename__ = "webauthn_credentials"
+    credential_id = Column(String(255), primary_key=True)  # base64url
+    username = Column(String(64), ForeignKey("users.username"),
+                      nullable=False)
+    public_key = Column(Text, nullable=False)  # DER SPKI, base64
+    algorithm = Column(Integer, nullable=False)  # COSE alg: -7 / -257
+    sign_count = Column(Integer, default=0, nullable=False)
+    transports = Column(Text, nullable=True)  # JSON list
+    name = Column(String(100), default="")
+    created_at = Column(DateTime, default=_now, nullable=False)
+
+
 def init_db() -> None:
     """Create all tables if they do not exist yet."""
     STORAGE_DIR.mkdir(parents=True, exist_ok=True)

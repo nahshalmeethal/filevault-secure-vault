@@ -1,7 +1,7 @@
--- FileVault — database schema (v2.3.1)
+-- FileVault — database schema (v3.0.0)
 --
 -- This file mirrors backend/app/core/database.py exactly: the same
--- 7 tables, the same columns, types, primary keys, foreign keys
+-- 8 tables, the same columns, types, primary keys, foreign keys
 -- and NOT NULL constraints that SQLAlchemy's Base.metadata.create_all()
 -- creates on startup. It is for inspection and for setting up a
 -- database by hand (for example, a fresh SQLite file):
@@ -24,9 +24,13 @@
 --   share_links.download_count 0, share_links.is_active True
 --   audit_log.detail          ""
 --   appearance_settings.settings "{}"
+--   webauthn_credentials.sign_count 0, webauthn_credentials.name ""
 -- Encrypted file blobs are NOT in the database: they live on disk
--- under backend/storage/files/ (see database.py). Only the avatar
--- image bytes live in the database (user_avatars.data).
+-- under backend/storage/files/ or in Cloudflare R2 when the R2
+-- variables are set (see core/blobstore.py). Only the avatar
+-- image bytes live in the database (user_avatars.data), and
+-- passkey public keys (webauthn_credentials.public_key) — no
+-- biometric data ever leaves the user's device.
 --
 -- SQLite-compatible. Safe to run more than once
 -- (CREATE TABLE IF NOT EXISTS).
@@ -109,5 +113,18 @@ CREATE TABLE IF NOT EXISTS user_avatars (
     data BLOB NOT NULL,
     updated_at DATETIME NOT NULL,
     PRIMARY KEY (username),
+    FOREIGN KEY(username) REFERENCES users (username)
+);
+
+CREATE TABLE IF NOT EXISTS webauthn_credentials (
+    credential_id VARCHAR(255) NOT NULL,
+    username VARCHAR(64) NOT NULL,
+    public_key TEXT NOT NULL,
+    algorithm INTEGER NOT NULL,
+    sign_count INTEGER NOT NULL,
+    transports TEXT,
+    name VARCHAR(100),
+    created_at DATETIME NOT NULL,
+    PRIMARY KEY (credential_id),
     FOREIGN KEY(username) REFERENCES users (username)
 );

@@ -1,17 +1,17 @@
 # 🔐 FileVault — Secure File Vault System
 
-> A secure file vault with FastAPI backend, AES-256-GCM encryption, JWT login, TOTP two-factor auth, password-protected share links, file versioning and live sync — a website, nothing to install
+> A secure file vault with FastAPI backend, AES-256-GCM encryption, JWT login, TOTP two-factor auth, fingerprint / Face ID unlock (WebAuthn passkeys), password-protected share links, file versioning and live sync — a website, nothing to install
 
 Live site (working now): [https://filevault-am8t.onrender.com](https://filevault-am8t.onrender.com)
 
 Custom domain (pending approval, not live yet): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) is still pending maintainer review, and it will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v2.6.0** · MIT License
+**Version: v3.0.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v2.6.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v3.0.0-brightgreen)](README.md)
 
 ---
 
@@ -47,7 +47,9 @@ someone with the file password can open it again.
 > Postgres when `FILEVAULT_DATABASE_URL` is set. On Render free,
 > set a real Postgres URL, or accounts are lost when the service
 > redeploys — the local disk is temporary. (Uploaded file blobs
-> still live on disk under `storage/files/`.)
+> live on local disk under `storage/files/` by default, or in
+> Cloudflare R2 when the four `FILEVAULT_R2_*` variables are set
+> — see [Step 4](#step-4-environment-variables-optional).)
 
 ### Project Purpose
 
@@ -56,6 +58,8 @@ This project was built to show, in working code:
 - **Encryption-at-rest** using AES-256-GCM authenticated encryption
 - **Password-based key derivation** with PBKDF2-HMAC-SHA256
 - **User login** with JWT tokens and TOTP two-factor auth
+- **Fingerprint / Face ID unlock** — WebAuthn passkeys in the
+  browser, with password login always available as a fallback
 - **Safe sharing** — password-protected links, no account needed
 - **File versioning** — old versions are kept, and can be restored
 - **Storage usage** — see file count and space used, including old versions, in All files
@@ -88,6 +92,7 @@ In an era where data breaches are common, FileVault gives you:
 - 🔑 **PBKDF2 Key Derivation** — 200,000 iterations, random salt per file
 - 👤 **JWT Login** — register, log in, and get a token (24 hours)
 - 🔐 **Two-Factor Auth (TOTP, optional)** — off by default; authenticator app + QR code + 8 backup codes when enabled
+- 👆 **Fingerprint / Face ID unlock (WebAuthn passkeys)** — register a passkey in Settings → Security, then unlock from the login page instead of typing your password. Password login always works, and the option hides itself on devices/browsers without biometric support. Works alongside 2FA (passkey first, then the TOTP code). Only the public key is stored — no biometric data ever leaves your device
 - 🛡️ **Tamper Detection** — integrity check on every download
 - 🗑️ **Secure Deletion** — files are overwritten with random bytes first
 - 📝 **Audit Logging** — a full trail in the database, viewable in Settings → Recent activity (last 10) and via `GET /api/files/audit` (last 100)
@@ -98,10 +103,11 @@ In an era where data breaches are common, FileVault gives you:
 - 🕘 **File Versioning** — same-name upload adds a version; download or restore any version
 - 🌐 **Client-Side Encryption (default)** — encrypt in the browser with WebCrypto before upload, so the server never sees the plain file
 - 🧱 **In-app firewall** — IP blocklist, auto-block after abuse, optional allow list
+- ☁️ **Cloudflare R2 storage (optional)** — set the four `FILEVAULT_R2_*` variables and new file blobs go to R2 (already AES-256-GCM encrypted); without them blobs stay on local disk, and blobs already on disk stay readable after R2 is switched on
 
 ### User Experience
 
-- 🖥️ **Minimal multi-page design** — the site opens on a plain login page (username, password, nothing else); register is its own page; the dashboard has numbered sections (01 Upload, 02 Recently added, 03 All files, 04 Settings). Big bold type, lots of empty space, one accent, dark by default
+- 🖥️ **React frontend** — the site is a React app (built to a static bundle served by the same backend, no separate server); it opens on a plain login page (username, password, nothing else); register is its own page; the dashboard has numbered sections (01 Upload, 02 Recently added, 03 All files, 04 Settings). Big bold type, lots of empty space, one accent, dark by default
 - ☰ **Menu** — one button in the top corner opens Customize, Recently added files, All files, Upload, Settings and Log out; the main screen stays clean
 - 👤 **Profile photo** — upload an image (PNG, JPEG, GIF or WebP, max 2 MB), shown as a small round avatar in the top bar and in Settings
 - ✏️ **Change username** — allowed: the old name becomes free and can be taken again by anyone, including you
@@ -127,22 +133,36 @@ In an era where data breaches are common, FileVault gives you:
 - **PyJWT** — JWT login tokens
 - **pyotp + qrcode** — TOTP two-factor auth, QR codes
 - **WebSockets** — live sync (FastAPI built-in)
+- **WebAuthn (passkeys)** — fingerprint / Face ID unlock, implemented
+  with the standard library + `cryptography` (ES256/RS256 signature
+  verification, no extra dependency); public keys live in the
+  `webauthn_credentials` table
+- **S3-compatible object storage** — Cloudflare R2 via a small
+  standard-library SigV4 client (`backend/app/core/blobstore.py`,
+  no boto3); local disk is the fallback when the R2 variables
+  are not set
 - **SQL** — `backend/sql/schema.sql` is the real database schema: all
-  7 tables, mirroring `backend/app/core/database.py` exactly
+  8 tables, mirroring `backend/app/core/database.py` exactly
 - **Shell** — `scripts/start.sh` sets up and starts the server,
   `scripts/test.sh` runs the test suite (both work from anywhere)
 
 ### Frontend
 
-- **HTML / CSS / JavaScript** — web app, served by the backend
+- **React 19** — the web app (`frontend/src/`, JSX components for
+  login / register / 2FA / dashboard / settings), built with
+  **esbuild** into `frontend/dist/bundle.js` by `frontend/build.sh`
+  (needs Node 18+ at build time only). The built bundle is checked
+  into the repo and served by the FastAPI backend — no separate
+  server, no Node runtime in production. Rebuild after any change
+  under `frontend/src/`: `frontend/build.sh`
 - **WebCrypto API** — optional browser-side encryption (AES-GCM)
 
 > **Note:** Since v2.4.0, the web frontend is a jet black + gold
 > armor design — VAULT in full caps, centred, with a gold shield
 > mark; login page, register page, dashboard with a menu and
 > numbered sections. Jet black (#000) + gold (#c9a227) is the
-> default look. A full React frontend (as in the original plan)
-> is a later step — see [Future Enhancements](#future-enhancements).
+> default look. The React frontend replaced the minimal static
+> frontend in v3.0.0, keeping the same look and every feature.
 
 ### Security Stack
 
@@ -335,6 +355,17 @@ that ticks off live as you type):
   workers a message broker would be needed.
 - The rate limiter and the in-app firewall are in-memory per
   process — they stop casual guessing, not a distributed flood.
+- Fingerprint / Face ID unlock was verified end-to-end with real
+  WebAuthn payloads (P-256 key, signed assertions) in the test
+  suite, but it has **not been tested on a real device or browser
+  yet** — the button hides itself where WebAuthn is unavailable,
+  and password login always works. Attestation formats accepted
+  are `none` and `packed` self-attestation only (no certificate
+  chains).
+- R2 storage was verified against a fake S3 server in the test
+  suite, but it has **not been connected to a real Cloudflare R2
+  bucket yet** — no account or bucket exists. Until the four
+  `FILEVAULT_R2_*` variables are set, blobs stay on local disk.
 
 ### Threat Model
 
@@ -461,7 +492,10 @@ limit, rate limits, database URL.
 ### Step 5: Open the App
 
 Open `http://127.0.0.1:8000` in your browser — the website is served
-by the backend itself. No separate frontend build step.
+by the backend itself. The React bundle is already built and checked
+in (`frontend/dist/bundle.js`), so there is no build step to run it.
+(To change the frontend, edit `frontend/src/` and rebuild with
+`frontend/build.sh` — that needs Node 18+.)
 
 API docs: `http://127.0.0.1:8000/docs`
 
@@ -484,7 +518,7 @@ python tests\run_tests.py
 
 This starts a test server, migrates sample v1.1.0 data, registers
 users, and tests auth, 2FA, versioning, sharing, client-side
-encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v2.6.0 count — 149).
+encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v3.0.0 count — 184).
 
 ### Upgrading from v1.1.0
 
@@ -603,6 +637,18 @@ To turn it off again, click **Turn off 2FA** and give your account
 password **or** an authenticator code. Turning it off wipes the
 backup codes.
 
+### Fingerprint / Face ID
+
+In **Settings → Fingerprint / Face ID**, click **Register
+fingerprint / Face ID** and follow your device's prompt — your
+fingerprint or Face ID never leaves the device; only a public key
+is stored. On the login page, enter your username and click
+**Unlock with fingerprint / Face ID** instead of typing your
+password. If 2FA is on, the authenticator code is still asked
+afterwards. Your password always keeps working, and you can
+remove a passkey in Settings at any time. On a device or browser
+without biometric support the option simply does not appear.
+
 ### Change Password
 
 In **Settings → Account**: enter your current password and a new one.
@@ -714,6 +760,39 @@ GET /api/auth/2fa/status      → {"totp_enabled": false}  (2FA is optional)
 POST /api/auth/2fa/setup      → {secret, provisioning_uri, qr_png_base64}
 POST /api/auth/2fa/enable     {"code": "123456"} → {backup_codes: [...]}
 POST /api/auth/2fa/disable    {"password": "AlicePass123!"} or {"code": "123456"}
+```
+
+### Biometric Unlock Endpoints (WebAuthn passkeys, v3.0.0)
+
+```http
+POST /api/auth/webauthn/register/options
+Authorization: Bearer <JWT>
+→ {challenge, rp, user, pubKeyCredParams, authenticatorSelection}
+→ the browser creates the credential with navigator.credentials.create()
+
+POST /api/auth/webauthn/register/verify
+Authorization: Bearer <JWT>
+{id, rawId, response: {attestationObject, clientDataJSON}, type}
+→ {"credential_id": "...", "detail": "Passkey registered."}
+
+GET /api/auth/webauthn/credentials
+Authorization: Bearer <JWT>
+→ [{credential_id, name, algorithm, created_at}]
+
+DELETE /api/auth/webauthn/credentials/{credential_id}
+Authorization: Bearer <JWT>
+→ {"removed": "<credential_id>"}
+
+POST /api/auth/webauthn/login/options
+{"username": "alice"}
+→ {challenge, rpId, allowCredentials: [{type, id}]}
+→ 404 when no passkey is registered for that username
+
+POST /api/auth/webauthn/login/verify
+{id, rawId, response: {authenticatorData, clientDataJSON, signature}, type}
+→ {"access_token": "<JWT>", "token_type": "bearer"}
+→ or {"requires_2fa": true, "challenge_token": "..."} when 2FA is on
+→ password login always keeps working alongside passkeys
 ```
 
 ### Appearance Endpoints (all need `Authorization: Bearer <JWT>`)
@@ -841,23 +920,27 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v2.6.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v3.0.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
-│   │   │   ├── config.py        # Settings, JWT, CORS, limits
+│   │   │   ├── config.py        # Settings, JWT, CORS, limits, R2 vars
 │   │   │   │                      (validates production config)
 │   │   │   ├── headers.py       # Security headers middleware
 │   │   │   ├── ratelimit.py     # In-memory rate limiting
 │   │   │   ├── firewall.py      # In-app IP firewall
 │   │   │   ├── crypto.py        # AES-256-GCM + secure delete
+│   │   │   ├── blobstore.py     # File blobs: local disk or R2
+│   │   │   │                      (S3-compatible, SigV4, stdlib)
+│   │   │   ├── webauthn.py      # Passkey challenges, attestation /
+│   │   │   │                      assertion verification (ES256/RS256)
 │   │   │   ├── database.py      # SQLite (default) or Postgres
 │   │   │   │                      (via FILEVAULT_DATABASE_URL)
 │   │   │   │                      Models: users, files, versions,
 │   │   │   │                      shares, audit log, appearance,
-│   │   │   │                      used usernames, avatars
+│   │   │   │                      avatars, webauthn credentials
 │   │   │   ├── security.py      # User accounts, JWT, TOTP 2FA,
-│   │   │   │                      username lock
+│   │   │   │                      username change (no lock)
 │   │   │   ├── storage.py       # DB-backed metadata, versions,
 │   │   │   │                      shares, audit log
 │   │   │   └── sync.py          # WebSocket connection manager
@@ -865,13 +948,15 @@ filevault-secure-vault/
 │   │       ├── __init__.py
 │   │       ├── auth.py          # Register / login / 2FA /
 │   │       │                      change username / change password
+│   │       ├── webauthn.py      # Passkey register / login / list /
+│   │       │                      remove (fingerprint / Face ID)
 │   │       ├── files.py         # Upload (+ upload-many) / list /
 │   │       │                      download / delete + versions + shares
 │   │       ├── settings.py      # Appearance settings (customization) +
 │   │       │                      profile photo (avatar)
 │   │       └── shares.py        # Public share links (/s/<token>)
 │   ├── sql/
-│   │   └── schema.sql           # Real SQL schema: all 7 tables,
+│   │   └── schema.sql           # Real SQL schema: all 8 tables,
 │   │                              mirrors database.py exactly
 │   ├── scripts/
 │   │   └── migrate_json_to_db.py # v1.1.0 JSON → SQLite migration
@@ -881,12 +966,28 @@ filevault-secure-vault/
 │   ├── start.sh                 # Set up (.venv) and start the server
 │   └── test.sh                  # Set up (.venv) and run the tests
 ├── frontend/
-│   ├── index.html               # Web app (login / register / 2FA /
-│   │                              dashboard + menu + Settings)
-│   ├── app.js                   # Views, menu, avatar, username change,
-│   │                              login, upload, WebCrypto, WebSocket,
-│   │                              appearance
-│   └── styles/app.css           # Minimal dark theme, bold type,
+│   ├── index.html               # React shell (mounts the bundle)
+│   ├── build.sh                 # Build the React bundle (Node 18+)
+│   ├── package.json             # react, react-dom, esbuild
+│   ├── package-lock.json
+│   ├── src/                     # React app source (JSX)
+│   │   ├── index.jsx            # Entry point (createRoot)
+│   │   ├── App.jsx              # Login / register / 2FA views,
+│   │   │                          appearance, biometric login button
+│   │   ├── Dashboard.jsx        # Top bar, menu, upload / recent /
+│   │   │                          all files panels, live sync
+│   │   ├── files.jsx            # File rows (download / versions /
+│   │   │                          share inline) + upload queue
+│   │   ├── settings.jsx         # Avatar, username/password change,
+│   │   │                          customize, 2FA, passkeys, audit
+│   │   ├── api.js               # fetch wrapper + JWT session
+│   │   ├── crypto.js            # WebCrypto encrypt/decrypt
+│   │   ├── webauthn.js          # navigator.credentials helpers
+│   │   └── util.jsx             # Appearance defaults, shield mark
+│   ├── dist/
+│   │   └── bundle.js            # Built React bundle (checked in,
+│   │                              served by the backend)
+│   └── styles/app.css           # Jet black + gold armor theme,
 │                                  numbered sections, CSS variables
 ├── tests/
 │   └── run_tests.py             # End-to-end API tests (see Changelog)
@@ -909,6 +1010,54 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v3.0.0 (full React frontend + biometric unlock + R2 storage)
+
+- **Full React frontend** — the minimal static frontend
+  (`frontend/app.js`) is replaced by a React 19 app
+  (`frontend/src/`, JSX components for login / register / 2FA /
+  dashboard / settings), built with esbuild into
+  `frontend/dist/bundle.js` by `frontend/build.sh`. The built
+  bundle is checked into the repo and served by the same FastAPI
+  backend — no separate server, no Node runtime in production.
+  Same jet black + gold armor look (VAULT full caps centred, gold
+  shield, gold accent #c9a227, 48px controls, one grid) and every
+  v2.5.0/v2.6.0 feature still works: register/login, JWT, optional
+  2FA, change password/username, profile photo, appearance
+  customization, multi-file drag-and-drop upload, file list /
+  download / delete, versions, share links, audit log, live sync.
+  File rows now open download / versions / share inline instead
+  of browser prompts.
+- **Browser biometric unlock (WebAuthn passkeys)** — after login,
+  register a fingerprint / Face ID credential in Settings →
+  Security; on the login page "Unlock with fingerprint / Face ID"
+  signs in with it instead of a password. Password login always
+  works, and the option hides itself when the device or browser
+  has no WebAuthn support — never a lockout. Server-side
+  verification (challenges, origin, RP id, signatures, counter
+  clone detection) in `backend/app/core/webauthn.py`, public keys
+  in the new `webauthn_credentials` table (8 tables in
+  `backend/sql/schema.sql`). 2FA still works alongside passkeys:
+  passkey first, then the TOTP code. Tested end-to-end with real
+  P-256 credentials (signed assertions) in the test suite — not
+  yet tested on a real device or browser.
+- **Cloudflare R2 storage (optional)** — set
+  `FILEVAULT_R2_ENDPOINT`, `FILEVAULT_R2_BUCKET`,
+  `FILEVAULT_R2_ACCESS_KEY_ID` and
+  `FILEVAULT_R2_SECRET_ACCESS_KEY` and new file blobs go to R2
+  (already AES-256-GCM encrypted, via a standard-library SigV4
+  S3 client — no boto3). Without them, blobs stay on local disk,
+  and blobs already on disk stay readable after R2 is switched
+  on. Verified against a fake S3 server in the test suite — not
+  yet connected to a real R2 bucket.
+- **Tests:** `tests/run_tests.py` now has **184 checks, all passing**
+  (was 149 in v2.6.0): React bundle served and mounted, passkey
+  register/login with real signatures (bad signatures, replayed
+  challenges, unknown credentials and removal all rejected;
+  passkey + 2FA flow), R2 upload/download against a fake S3
+  server plus the local-disk fallback, and all v2.5.0/v2.6.0
+  behaviours still held (no human check, freed username
+  re-register).
 
 ### v2.6.0 (storage usage indicator)
 
@@ -1173,8 +1322,8 @@ filevault-secure-vault/
 - [x] Two-factor authentication — **done in v2.0.0**
 - [x] File versioning — **done in v2.0.0**
 - [x] Real-time sync — **done in v2.0.0**
-- [ ] Full React frontend (replacing the minimal web frontend)
-- [ ] Biometric unlock (fingerprint / Face ID) in the browser, with password fallback
+- [x] Full React frontend (replacing the minimal web frontend) — **done in v3.0.0**
+- [x] Biometric unlock (fingerprint / Face ID) in the browser, with password fallback — **done in v3.0.0**
 
 ---
 

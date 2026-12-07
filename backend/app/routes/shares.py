@@ -11,15 +11,13 @@ file password, and never an account.
 Wrong password -> 400. Expired or revoked link -> 404.
 """
 from datetime import datetime, timezone
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ..core import storage
-from ..core.config import FILES_DIR
+from ..core import blobstore, storage
 from ..core.crypto import decrypt_file_bytes
 from ..core.database import get_db
 from ..core.ratelimit import rate_limit_share
@@ -69,12 +67,12 @@ def share_download(token: str, body: ShareDownloadRequest,
     if not verify_user_password(body.password, share.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Wrong share password.")
-    blob_path = FILES_DIR / share.blob_name
-    if not blob_path.exists():
+    blob = blobstore.get_blob(share.blob_name)
+    if blob is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="Shared file is missing.")
     try:
-        plaintext = decrypt_file_bytes(blob_path.read_bytes(), body.password)
+        plaintext = decrypt_file_bytes(blob, body.password)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Wrong share password.") from exc

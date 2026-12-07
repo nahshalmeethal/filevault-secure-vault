@@ -1,9 +1,13 @@
-/* VAULT v2.4.0 — jet black + gold armor.
+/* VAULT v3.0.0 — jet black + gold armor.
    One grid, one spacing scale, one accent (gold). Every input,
    button and select is the same height and width on its line;
    every panel lines up edge to edge; VAULT is centred exactly.
    No gradients, no shadow blobs, no emoji in the UI.
-   Spacing scale: 8 / 12 / 16 / 24 / 32px. Radius: 8px. */
+   Spacing scale: 8 / 12 / 16 / 24 / 32px. Radius: 8px.
+   The frontend is a React app (frontend/src/, built with esbuild
+   to frontend/dist/bundle.js) — the markup below is rendered by
+   React, but the class names and ids are the same as the v2.x
+   static frontend, so this stylesheet is unchanged in spirit. */
 :root {
   --accent: #c9a227;
   --gold: #c9a227;
@@ -216,4 +220,21 @@ footer { text-align: center; padding: 16px; font-size: 13px; }
   cursor: pointer; padding: 0;
 }
 .swatch.selected { border-color: var(--text); }
+
+/* Inline expandable boxes inside a file row (v3.0.0 React UI):
+   download password, version list, share form. Same grid, same
+   spacing scale as everything else. */
+.inlinebox {
+  flex: 1 1 100%; margin-top: var(--s2); padding: var(--s3);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--plate);
+}
+.inlinebox label { margin-bottom: var(--s2); }
+.inlinebox button { width: auto; height: 40px; padding: 0 16px; }
+.versionrow {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  border-top: 1px solid var(--border); padding: 10px 0; font-size: 14px;
+}
+.versionrow span:first-child { flex: 1; }
+.versionrow button { height: 32px; padding: 0 10px; font-size: 13px; margin: 0; }
 

@@ -46,7 +46,6 @@ random bytes before removal, and the action is written to the audit log.
 """
 import re
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 from fastapi import (
     APIRouter, Depends, File, Form, HTTPException, UploadFile, status,
@@ -55,9 +54,9 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ..core import storage
-from ..core.config import FILES_DIR, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB
-from ..core.crypto import decrypt_file_bytes, encrypt_file_bytes, secure_delete
+from ..core import blobstore, storage
+from ..core.config import MAX_UPLOAD_BYTES, MAX_UPLOAD_MB
+from ..core.crypto import decrypt_file_bytes, encrypt_file_bytes
 from ..core.database import ShareLink, get_db
 from ..core.security import get_current_user, hash_user_password
 from ..core.sync import manager
@@ -82,19 +81,15 @@ def _safe_filename(name: str) -> str:
     return name or "file"
 
 
-def _blob_path(blob_name: str) -> Path:
-    return FILES_DIR / blob_name
-
-
 def _current_blob(file_id: str, db: Session):
-    """(File row, FileVersion row, blob path) for the current version."""
+    """(File row, FileVersion row, blob name) for the current version."""
     meta = storage.get_metadata(file_id, db)
     if meta is None:
         return None, None, None
     version = storage.get_version(file_id, meta["current_version"], db)
     if version is None:
         return meta, None, None
-    return meta, version, _blob_path(version.blob_name)
+    return meta, version, version.blob_name
 
 
 async def _store_file(data: bytes, filename: str, password: str,
@@ -137,7 +132,9 @@ async def _store_file(data: bytes, filename: str, password: str,
         is_new = True
     blob_name = f"{file_id}_v{version_no}.enc"
     blob = data if client_encrypted else encrypt_file_bytes(data, password)
-    _blob_path(blob_name).write_bytes(blob)
+    # R2 when configured (v3.0.0), local disk otherwise — the blob
+    # is already AES-256-GCM encrypted either way.
+    blobstore.put_blob(blob_name, blob)
     if is_new:
         meta = storage.save_metadata({
             "file_id": file_id,
@@ -266,14 +263,17 @@ async def download_file(
     current: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    meta, version, blob_path = _current_blob(file_id, db)
+    meta, version, blob_name = _current_blob(file_id, db)
     if meta is None or meta.get("owner") != current["username"]:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="File not found.")
-    if version is None or blob_path is None or not blob_path.exists():
+    if version is None or blob_name is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="Encrypted file is missing.")
-    blob = blob_path.read_bytes()
+    blob = blobstore.get_blob(blob_name)
+    if blob is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="Encrypted file is missing.")
     if meta.get("client_encrypted"):
         # Browser-encrypted: return the blob untouched; the browser
         # decrypts it with the file password (WebCrypto).
@@ -312,11 +312,11 @@ async def delete_file(file_id: str,
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="File not found.")
     for v in storage.list_versions(file_id, db):
-        secure_delete(str(FILES_DIR / f"{file_id}_v{v['version']}.enc"))
+        blobstore.delete_blob(f"{file_id}_v{v['version']}.enc")
     # Delete any share blobs for this file too.
     for share in db.query(ShareLink).filter(
             ShareLink.file_id == file_id).all():
-        secure_delete(str(FILES_DIR / share.blob_name))
+        blobstore.delete_blob(share.blob_name)
         db.delete(share)
     storage.delete_metadata(file_id, db)
     storage.audit("delete", current["username"], file_id,
@@ -351,11 +351,14 @@ async def download_version(
     if meta is None or meta.get("owner") != current["username"]:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="File not found.")
-    blob_path = storage.blob_path_for(file_id, version, db)
-    if blob_path is None or not Path(blob_path).exists():
+    version_row = storage.get_version(file_id, version, db)
+    if version_row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="Version not found.")
-    blob = Path(blob_path).read_bytes()
+    blob = blobstore.get_blob(version_row.blob_name)
+    if blob is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="Version not found.")
     if meta.get("client_encrypted"):
         return Response(
             content=blob, media_type="application/octet-stream",
@@ -417,23 +420,26 @@ async def create_share(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Share password must be at least 8 characters.")
-    meta, version, blob_path = _current_blob(file_id, db)
+    meta, version, blob_name = _current_blob(file_id, db)
     if meta is None or meta.get("owner") != current["username"]:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="File not found.")
-    if version is None or blob_path is None or not blob_path.exists():
+    if version is None or blob_name is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="Encrypted file is missing.")
+    blob = blobstore.get_blob(blob_name)
+    if blob is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="Encrypted file is missing.")
     try:
-        plaintext = decrypt_file_bytes(blob_path.read_bytes(),
-                                       body.file_password)
+        plaintext = decrypt_file_bytes(blob, body.file_password)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Wrong file password.") from exc
     token = storage.new_share_token()
     blob_name = f"share_{token}.enc"
-    _blob_path(blob_name).write_bytes(
-        encrypt_file_bytes(plaintext, body.password))
+    blobstore.put_blob(blob_name,
+                       encrypt_file_bytes(plaintext, body.password))
     expires = None
     if body.expires_in_hours:
         expires = datetime.now(timezone.utc) + timedelta(
@@ -479,7 +485,7 @@ def revoke_share(file_id: str, token: str,
             or share.owner != current["username"]):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="Share link not found.")
-    secure_delete(str(FILES_DIR / share.blob_name))
+    blobstore.delete_blob(share.blob_name)
     share.is_active = False
     db.commit()
     storage.audit("share_revoke", current["username"], file_id,

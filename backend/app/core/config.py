@@ -28,6 +28,12 @@ Environment variables:
                            that trigger an auto-block (default 20)
   FILEVAULT_FIREWALL_RATE_LIMIT_HITS  rate-limit hits in the window
                            that trigger an auto-block (default 50)
+  FILEVAULT_R2_ENDPOINT    Cloudflare R2 S3 endpoint (v3.0.0, optional)
+  FILEVAULT_R2_BUCKET      R2 bucket name (v3.0.0, optional)
+  FILEVAULT_R2_ACCESS_KEY_ID / FILEVAULT_R2_SECRET_ACCESS_KEY
+                           R2 credentials (v3.0.0, optional)
+                           All four must be set for R2 to be used;
+                           otherwise file blobs stay on local disk.
 """
 import os
 from pathlib import Path
@@ -99,6 +105,20 @@ FIREWALL_RATE_LIMIT_HITS = int(
 
 for _d in (FILES_DIR, METADATA_DIR, AUDIT_DIR):  # METADATA_DIR/AUDIT_DIR kept for migration only
     _d.mkdir(parents=True, exist_ok=True)
+
+
+# Object storage (v3.0.0) — Cloudflare R2, S3-compatible. All four
+# variables must be set for R2 to be used; when any is missing the
+# app keeps storing encrypted blobs on local disk (FILES_DIR), so
+# it works with no R2 account at all. Blobs already on local disk
+# stay readable after R2 is switched on (see core/blobstore.py).
+R2_ENDPOINT = os.environ.get("FILEVAULT_R2_ENDPOINT", "").strip()
+R2_BUCKET = os.environ.get("FILEVAULT_R2_BUCKET", "").strip()
+R2_ACCESS_KEY_ID = os.environ.get("FILEVAULT_R2_ACCESS_KEY_ID", "").strip()
+R2_SECRET_ACCESS_KEY = os.environ.get(
+    "FILEVAULT_R2_SECRET_ACCESS_KEY", "").strip()
+R2_ENABLED = bool(R2_ENDPOINT and R2_BUCKET and R2_ACCESS_KEY_ID
+                  and R2_SECRET_ACCESS_KEY)
 
 
 def validate_production_config() -> None:

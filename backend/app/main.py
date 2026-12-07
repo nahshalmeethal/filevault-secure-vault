@@ -1,4 +1,23 @@
-"""VAULT API — FastAPI entry point (v2.6.0).
+"""VAULT API — FastAPI entry point (v3.0.0).
+
+v3.0.0 — full React frontend + browser biometric unlock + R2 storage:
+  - The web frontend is now a React app (frontend/src/, built with
+    esbuild to frontend/dist/bundle.js and served by this same
+    FastAPI process — no separate server, no Node runtime in
+    production). Same jet black + gold armor look, same features.
+  - Browser biometric unlock (WebAuthn passkeys): register a
+    fingerprint / Face ID credential in Settings > Security, then
+    unlock with it from the login page. Password login always
+    works, and the option hides when the device/browser has no
+    WebAuthn support. See core/webauthn.py, routes/webauthn.py.
+    2FA still works alongside passkeys.
+  - Cloudflare R2 object storage (S3-compatible) for file blobs:
+    set FILEVAULT_R2_ENDPOINT, FILEVAULT_R2_BUCKET,
+    FILEVAULT_R2_ACCESS_KEY_ID and FILEVAULT_R2_SECRET_ACCESS_KEY
+    and new uploads go to R2 (already AES-256-GCM encrypted);
+    without them blobs stay on local disk, and blobs already on
+    disk stay readable after R2 is switched on. See
+    core/blobstore.py.
 
 v2.6.0 — storage usage indicator:
   - GET /api/files/usage reports the logged-in user's file
@@ -97,6 +116,7 @@ from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.core.blobstore import backend_name as blob_backend_name
 from app.core.config import (
     ALLOWED_ORIGINS, JWT_ALGORITHM, JWT_SECRET,
     validate_production_config,
@@ -106,13 +126,13 @@ from app.core.firewall import FirewallMiddleware
 from app.core.headers import SecurityHeadersMiddleware
 from app.core.security import get_user
 from app.core.sync import manager
-from app.routes import auth, files, settings, shares
+from app.routes import auth, files, settings, shares, webauthn
 
 # Fail fast in production with a missing or weak JWT secret, before
 # the server starts accepting requests.
 validate_production_config()
 
-VERSION = "2.6.0"
+VERSION = "3.0.0"
 
 app = FastAPI(
     title="VAULT API",
@@ -136,6 +156,8 @@ app.add_middleware(
 )
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(webauthn.router, prefix="/api/auth/webauthn",
+                   tags=["webauthn"])
 app.include_router(files.router, prefix="/api/files", tags=["files"])
 app.include_router(settings.router, prefix="/api/settings",
                    tags=["settings"])
@@ -149,7 +171,8 @@ def _startup():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "filevault", "version": VERSION}
+    return {"status": "ok", "service": "filevault", "version": VERSION,
+            "blob_storage": blob_backend_name()}
 
 
 @app.websocket("/ws")
