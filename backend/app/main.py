@@ -132,7 +132,7 @@ from app.routes import auth, files, settings, shares, webauthn
 # the server starts accepting requests.
 validate_production_config()
 
-VERSION = "3.0.0"
+VERSION = "3.1.0"
 
 app = FastAPI(
     title="VAULT API",

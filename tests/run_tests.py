@@ -613,8 +613,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v3.0.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "3.0.0"
+        check("health v3.1.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "3.1.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -803,7 +803,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v3.0.0" in html,
+              and b"VAULT v3.1.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1400,7 +1400,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "3.0.0" in _p.stdout,
+              _p.returncode == 0 and "3.1.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1669,6 +1669,17 @@ def main():
           '<div id="root">' in _html_text
           and "/dist/bundle.js" in _html_text,
           "shell must mount the React bundle")
+    # --- v3.1.0 — All files sort control ---
+    _dash_text = open(os.path.join(_root, "frontend", "src",
+                                  "Dashboard.jsx"), encoding="utf-8").read()
+    check("All files sort control (v3.1.0)",
+          'id="sortSelect"' in _dash_text
+          and all('value="%s"' % _v in _dash_text
+                  for _v in ("newest", "oldest", "name", "name-desc",
+                             "largest", "smallest"))
+          and "sorted.map" in _dash_text
+          and "sortSelect" in _bundle_text,
+          "sort select with 6 orders, list renders sorted")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {

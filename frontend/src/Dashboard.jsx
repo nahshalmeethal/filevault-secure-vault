@@ -16,6 +16,7 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
   const [usage, setUsage] = useState(null);
   const [listError, setListError] = useState("");
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("newest");
   const ws = useRef(null);
   const avatarUrlRef = useRef("");
 
@@ -96,6 +97,19 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
     .slice(0, 10);
   const filtered = files.filter((f) =>
     f.filename.toLowerCase().includes(search.toLowerCase()));
+  /* v3.1.0 — sort the All files list: newest / oldest / name /
+     size, applied after the search filter. */
+  const sorted = [...filtered].sort((a, b) => {
+    if (sort === "oldest")
+      return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+    if (sort === "name")
+      return String(a.filename || "").localeCompare(String(b.filename || ""));
+    if (sort === "name-desc")
+      return String(b.filename || "").localeCompare(String(a.filename || ""));
+    if (sort === "largest") return (b.size || 0) - (a.size || 0);
+    if (sort === "smallest") return (a.size || 0) - (b.size || 0);
+    return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+  });
 
   return (
     <section id="view-dashboard" className="view">
@@ -176,6 +190,21 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            <label className="sortrow" htmlFor="sortSelect">
+              Sort
+              <select
+                id="sortSelect"
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="name">Name A–Z</option>
+                <option value="name-desc">Name Z–A</option>
+                <option value="largest">Largest first</option>
+                <option value="smallest">Smallest first</option>
+              </select>
+            </label>
             <p id="usageLine" className="muted">
               {usage && (
                 `Storage: ${usage.file_count} file${usage.file_count === 1 ? "" : "s"} · ${fmtSize(usage.total_bytes)}`
@@ -186,7 +215,7 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
             </p>
             <p id="listError" className="error">{listError}</p>
             <ul id="fileList" className="filelist">
-              {filtered.map((f) => (
+              {sorted.map((f) => (
                 <FileItem key={f.file_id} f={f} onChanged={refreshList} />
               ))}
               {!files.length && (
