@@ -1,4 +1,4 @@
-/* VAULT React app v3.1.0 — jet black + gold armor design.
+/* VAULT React app v3.2.0 — jet black + gold armor design.
    Views: login → register → 2FA → dashboard (upload / recent /
    all files / settings panels). Talks to the FastAPI backend on
    the same origin. Features: JWT login + optional TOTP 2FA (off

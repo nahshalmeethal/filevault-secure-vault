@@ -95,8 +95,13 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
   const recent = [...files]
     .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))
     .slice(0, 10);
-  const filtered = files.filter((f) =>
-    f.filename.toLowerCase().includes(search.toLowerCase()));
+  /* v3.2.0 — search matches name, label, category and notes, so a
+     file can be found by what it is, not just what it is called.
+     Search is case-insensitive and matches part of any field. */
+  const query = search.trim().toLowerCase();
+  const filtered = !query ? files : files.filter((f) =>
+    [f.filename, f.label, f.category, f.notes]
+      .some((v) => String(v || "").toLowerCase().includes(query)));
   /* v3.1.0 — sort the All files list: newest / oldest / name /
      size, applied after the search filter. */
   const sorted = [...filtered].sort((a, b) => {
@@ -186,10 +191,15 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
             <input
               id="search"
               type="search"
-              placeholder="Search by name"
+              placeholder="Search by name, label, category or notes"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            {query && (
+              <p id="matchCount" className="muted">
+                {sorted.length} of {files.length} file{files.length === 1 ? "" : "s"} match “{search.trim()}”
+              </p>
+            )}
             <label className="sortrow" htmlFor="sortSelect">
               Sort
               <select
@@ -220,6 +230,9 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
               ))}
               {!files.length && (
                 <li className="muted">No files yet — upload your first one.</li>
+              )}
+              {files.length > 0 && !sorted.length && (
+                <li className="muted">No files match “{search.trim()}” — try a different word.</li>
               )}
             </ul>
           </div>
