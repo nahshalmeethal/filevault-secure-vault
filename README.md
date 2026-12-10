@@ -4,7 +4,7 @@
 
 Live site (working now): [https://filevault-am8t.onrender.com](https://filevault-am8t.onrender.com)
 
-Custom domain (pending approval, not live yet): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) is still pending maintainer review, and it will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
+Custom domain (denied 2026-12-09, not live): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) was denied by is-a.dev ("Not Related to Software Development") and has been re-filed as PR [#65054](https://github.com/is-a-dev/register/pull/65054) with the live Render site as the preview. It will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
 **Version: v3.3.0** · MIT License
 
@@ -1024,6 +1024,11 @@ filevault-secure-vault/
   no-match message say which category is active. Implemented in
   `frontend/src/Dashboard.jsx`, covered by a new check in
   `tests/run_tests.py` (187 checks total).
+- **Custom domain re-filed** — is-a.dev denied the vault.is-a.dev
+  claim (PR #64526, "Not Related to Software Development") on
+  2026-12-09; it has been re-filed as PR #65054 with the live
+  Render site as the preview, and the live-site line at the top of
+  this README now says so.
 
 ### v3.2.0 (search finds files by label, category and notes)
 
