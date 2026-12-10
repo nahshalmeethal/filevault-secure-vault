@@ -1,8 +1,13 @@
-/* VAULT v3.0.0 — jet black + gold armor.
+/* VAULT v4.0.0 — 3D cinematic design.
+   Jet black + gold armor, now alive: a Three.js scene (rotating
+   gold vault door, gold dust, mouse parallax) plays on a fixed
+   full-screen canvas behind the app; panels are glass, the
+   VAULT title shimmers gold, views fade and rise in. If WebGL
+   is unavailable the canvas stays off and the radial gold
+   gradient below is the backdrop — the vault works either way.
    One grid, one spacing scale, one accent (gold). Every input,
    button and select is the same height and width on its line;
    every panel lines up edge to edge; VAULT is centred exactly.
-   No gradients, no shadow blobs, no emoji in the UI.
    Spacing scale: 8 / 12 / 16 / 24 / 32px. Radius: 8px.
    The frontend is a React app (frontend/src/, built with esbuild
    to frontend/dist/bundle.js) — the markup below is rendered by
@@ -238,3 +243,131 @@ footer { text-align: center; padding: 16px; font-size: 13px; }
 .versionrow span:first-child { flex: 1; }
 .versionrow button { height: 32px; padding: 0 10px; font-size: 13px; margin: 0; }
 
+
+/* --- v4.0.0 cinematic layer -----------------------------------------
+   The 3D scene lives on a fixed canvas behind everything; the
+   panels float over it as glass. If WebGL is off, the gold
+   radial gradient on the body is the whole backdrop. */
+
+/* Fallback backdrop: gold light from above, dark everywhere else. */
+body {
+  background:
+    radial-gradient(1100px 700px at 50% -10%, rgba(201, 162, 39, 0.14), transparent 60%),
+    radial-gradient(900px 600px at 85% 110%, rgba(201, 162, 39, 0.08), transparent 60%),
+    var(--bg);
+}
+
+/* The 3D canvas: fixed, full-screen, never captures input. */
+.cinema-canvas {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  z-index: 0; pointer-events: none; display: block;
+}
+main { position: relative; z-index: 1; }
+footer { position: relative; z-index: 1; }
+
+/* Cinematic vignette: darkens only the corners, over everything. */
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 42%, transparent 58%, rgba(0, 0, 0, 0.5) 100%);
+}
+
+/* Views fade and rise in when they appear. */
+.view { animation: viewIn 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes viewIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(18px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Auth plate: glass over the 3D scene, gold hairline, soft glow. */
+.auth {
+  background: rgba(8, 8, 8, 0.72);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid rgba(201, 162, 39, 0.35);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65),
+    0 0 70px rgba(201, 162, 39, 0.10),
+    inset 0 1px 0 rgba(245, 241, 230, 0.08);
+  animation: riseIn 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+:root[data-theme="light"] .auth { background: rgba(244, 241, 232, 0.78); }
+
+/* VAULT title: gold shimmer sweeping across the letters. */
+.auth h1 {
+  background: linear-gradient(100deg, #c9a227 20%, #f6e27a 40%, #fff3b0 50%, #f6e27a 60%, #c9a227 80%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: goldShimmer 6s ease-in-out infinite;
+}
+@keyframes goldShimmer {
+  0%, 100% { background-position: 0% 0; }
+  50% { background-position: 100% 0; }
+}
+
+/* Shield mark glows against the scene. */
+.shield-mark { filter: drop-shadow(0 0 12px rgba(201, 162, 39, 0.45)); }
+
+/* Dashboard panels: glass over the ambient scene. */
+.panel {
+  background: rgba(10, 10, 10, 0.6);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(201, 162, 39, 0.16);
+  border-radius: 12px;
+  padding: 24px;
+  animation: riseIn 0.5s ease both;
+}
+:root[data-theme="light"] .panel { background: rgba(255, 255, 255, 0.72); }
+
+/* Top bar: sticky glass, so it floats over the scene on scroll. */
+.topbar {
+  position: sticky; top: 0; z-index: 5;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  margin: 0 -20px; padding: 16px 20px;
+}
+:root[data-theme="light"] .topbar { background: rgba(244, 241, 232, 0.65); }
+
+/* Buttons: gold gradient, glow, a small lift on hover. */
+button {
+  background: linear-gradient(180deg, #e3c15a, #c9a227 55%, #a8861d);
+  box-shadow: 0 6px 24px rgba(201, 162, 39, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 32px rgba(201, 162, 39, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+button:active { transform: translateY(0); }
+button:disabled { opacity: 0.55; transform: none; }
+
+/* File rows lift slightly and warm up on hover. */
+.filelist li {
+  transition: background 0.15s ease;
+  border-radius: 8px; padding: 14px 10px;
+}
+.filelist li:hover { background: rgba(201, 162, 39, 0.06); }
+
+/* Drop zone glows gold when a drag is over it. */
+.dropzone.over {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 40px rgba(201, 162, 39, 0.25);
+}
+
+/* Motion-sensitive users get the still frame, not the show. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

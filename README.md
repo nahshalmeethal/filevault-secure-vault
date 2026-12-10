@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (denied 2026-12-09, not live): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) was denied by is-a.dev ("Not Related to Software Development") and has been re-filed as PR [#65054](https://github.com/is-a-dev/register/pull/65054) with the live Render site as the preview. It will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v3.3.0** · MIT License
+**Version: v4.0.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v3.3.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v4.0.0-brightgreen)](README.md)
 
 ---
 
@@ -107,6 +107,7 @@ In an era where data breaches are common, FileVault gives you:
 
 ### User Experience
 
+- 🎬 **3D cinematic design** — a rotating gold vault door and drifting gold dust play behind the whole site (Three.js, bundled into the app — no CDN), full hero mode on the login pages, calm ambient mode inside the dashboard; glass panels, a gold-shimmer VAULT title, mouse parallax, and a cinematic vignette. If a browser has no WebGL, the site falls back to a gold gradient and works exactly the same (v4.0.0)
 - 🖥️ **React frontend** — the site is a React app (built to a static bundle served by the same backend, no separate server); it opens on a plain login page (username, password, nothing else); register is its own page; the dashboard has numbered sections (01 Upload, 02 Recently added, 03 All files, 04 Settings). Big bold type, lots of empty space, one accent, dark by default
 - ☰ **Menu** — one button in the top corner opens Customize, Recently added files, All files, Upload, Settings and Log out; the main screen stays clean
 - 👤 **Profile photo** — upload an image (PNG, JPEG, GIF or WebP, max 2 MB), shown as a small round avatar in the top bar and in Settings
@@ -158,6 +159,10 @@ In an era where data breaches are common, FileVault gives you:
   server, no Node runtime in production. Rebuild after any change
   under `frontend/src/`: `frontend/build.sh`
 - **WebCrypto API** — optional browser-side encryption (AES-GCM)
+- **Three.js** — the cinematic 3D scene (`frontend/src/cinema.js`,
+  rotating gold vault door + gold dust + mouse parallax), bundled
+  with esbuild into the same `bundle.js` — no runtime CDN, and a
+  CSS-gradient fallback when WebGL is unavailable
 
 > **Note:** Since v2.4.0, the web frontend is a jet black + gold
 > armor design — VAULT in full caps, centred, with a gold shield
@@ -165,6 +170,9 @@ In an era where data breaches are common, FileVault gives you:
 > numbered sections. Jet black (#000) + gold (#c9a227) is the
 > default look. The React frontend replaced the minimal static
 > frontend in v3.0.0, keeping the same look and every feature.
+> In v4.0.0 the armor went cinematic 3D: the vault door and gold
+> dust play behind the app, panels turned to glass, and the title
+> shimmers gold.
 
 ### Security Stack
 
@@ -922,7 +930,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v3.3.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v4.0.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -1012,6 +1020,30 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v4.0.0 (3D cinematic redesign)
+
+- **Cinematic 3D scene** — a rotating gold vault door (ring,
+  spokes, hub, bolts) in a drifting gold-dust particle field,
+  with cinematic lighting, fog and mouse parallax, plays behind
+  the whole site (Three.js, bundled — no runtime CDN). Full
+  "hero" mode on the login / register / 2FA pages, calm
+  "ambient" mode inside the dashboard. Implemented in
+  `frontend/src/cinema.js` + `frontend/src/CinemaCanvas.jsx`.
+- **Glass panels, gold shimmer, vignette** — auth plate and
+  dashboard panels are now glass over the scene, the VAULT
+  title shimmers gold, views fade and rise in, and a soft
+  vignette darkens the corners. Sticky glass top bar, glowing
+  gold buttons, file rows warm up on hover.
+- **Graceful fallback** — if a browser has no WebGL, the scene
+  stays off and a gold radial gradient is the backdrop; every
+  feature works exactly the same. Reduced-motion users get one
+  still frame instead of animation. The scene pauses when its
+  tab is hidden, so it never burns battery in the background.
+- **Same vault underneath** — login, WebAuthn passkey unlock,
+  upload, search, sort, category filter, share links,
+  versioning, settings and storage usage are all unchanged.
+  190 checks total in `tests/run_tests.py`.
 
 ### v3.3.0 (filter All files by category)
 

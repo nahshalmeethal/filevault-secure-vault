@@ -1,4 +1,4 @@
-/* VAULT React app v3.0.0 — shared helpers: appearance defaults,
+/* VAULT React app v4.0.0 — shared helpers: appearance defaults,
    password rules, byte formatting, the gold shield mark. */
 import React from "react";
 

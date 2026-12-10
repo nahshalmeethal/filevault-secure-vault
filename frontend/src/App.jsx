@@ -1,14 +1,20 @@
-/* VAULT React app v3.3.0 — jet black + gold armor design.
+/* VAULT React app v4.0.0 — 3D cinematic design.
    Views: login → register → 2FA → dashboard (upload / recent /
    all files / settings panels). Talks to the FastAPI backend on
-   the same origin. Features: JWT login + optional TOTP 2FA (off
-   by default), browser biometric unlock (WebAuthn passkeys),
-   file versions, share links, live sync over WebSocket,
-   client-side WebCrypto encryption (default), multi-file upload,
-   per-user appearance customization, username/password rules,
-   storage usage indicator. No human check, no captcha. */
+   the same origin. A Three.js cinematic scene (rotating gold
+   vault door + gold dust, mouse parallax) plays behind the app:
+   full "hero" mode on the auth views, calm "ambient" mode on
+   the dashboard. If WebGL is unavailable the scene stays off
+   and the CSS gradient takes over — nothing else changes.
+   Features: JWT login + optional TOTP 2FA (off by default),
+   browser biometric unlock (WebAuthn passkeys), file versions,
+   share links, live sync over WebSocket, client-side WebCrypto
+   encryption (default), multi-file upload, per-user appearance
+   customization, username/password rules, storage usage
+   indicator. No human check, no captcha. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api, clearSession, getToken, getUser, setSession } from "./api";
+import { CinemaCanvas } from "./CinemaCanvas";
 import { Dashboard } from "./Dashboard";
 import {
   DEFAULT_APPEARANCE,
@@ -112,6 +118,9 @@ export default function App() {
 
   return (
     <main>
+      {/* Cinematic 3D backdrop: hero mode on auth views, calm
+          ambient mode once inside the dashboard. */}
+      <CinemaCanvas mode={view === "dashboard" ? "ambient" : "hero"} />
       {view === "login" && (
         <LoginView
           appearance={appearance}

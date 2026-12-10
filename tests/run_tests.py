@@ -1,4 +1,4 @@
-"""VAULT v3.0.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v4.0.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -58,6 +58,10 @@ checks, in order:
       the test) new uploads go to R2, downloads come from R2,
       and blobs left on local disk before R2 was switched on
       stay readable (migration fallback)
+  18. v4.0.0 — 3D cinematic redesign: Three.js scene (rotating
+      gold vault door + gold dust, mouse parallax) behind the
+      app, glass panels, gold shimmer title, graceful fallback
+      to the CSS gradient when WebGL is unavailable
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -613,8 +617,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v3.3.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "3.3.0"
+        check("health v4.0.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "4.0.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -803,7 +807,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v3.3.0" in html,
+              and b"VAULT v4.0.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1400,7 +1404,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "3.3.0" in _p.stdout,
+              _p.returncode == 0 and "4.0.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1672,6 +1676,8 @@ def main():
     # --- v3.1.0 — All files sort control ---
     _dash_text = open(os.path.join(_root, "frontend", "src",
                                   "Dashboard.jsx"), encoding="utf-8").read()
+    _app_text = open(os.path.join(_root, "frontend", "src",
+                                 "App.jsx"), encoding="utf-8").read()
     check("All files sort control (v3.1.0)",
           'id="sortSelect"' in _dash_text
           and all('value="%s"' % _v in _dash_text
@@ -1701,6 +1707,28 @@ def main():
           and "categorySelect" in _bundle_text
           and "All categories" in _bundle_text,
           "category dropdown lists distinct categories and filters the list")
+
+    # --- v4.0.0 — 3D cinematic redesign ---
+    check("Cinematic 3D scene in the bundle (Three.js vault door, "
+          "WebGL canvas, hero/ambient modes, graceful fallback)",
+          "cinema-canvas" in _bundle_text
+          and "cinemaCanvas" in _bundle_text
+          and "webgl" in _bundle_text
+          and "hero" in _bundle_text
+          and "ambient" in _bundle_text,
+          "cinema scene missing from the bundle")
+    check("Cinematic CSS: glass panels, vignette, gold shimmer "
+          "(backdrop-filter, cinema canvas layer)",
+          "backdrop-filter" in _css_text
+          and "cinema-canvas" in _css_text
+          and "goldShimmer" in _css_text
+          and "riseIn" in _css_text,
+          "cinematic CSS missing")
+    check("Cinematic scene wired into the app (hero behind auth, "
+          "ambient behind dashboard)",
+          "CinemaCanvas" in _app_text
+          and 'mode={view === "dashboard" ? "ambient" : "hero"}' in _app_text,
+          "CinemaCanvas not mounted in App.jsx")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {
