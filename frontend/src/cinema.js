@@ -285,14 +285,13 @@ export class CinematicScene {
       return;
     }
     this.running = true;
-    this.clock.start();
+    this.clock.reset();
     this.raf = requestAnimationFrame(() => this.frame());
   }
 
   stop() {
     this.running = false;
     cancelAnimationFrame(this.raf);
-    this.clock.stop();
   }
 
   dispose() {

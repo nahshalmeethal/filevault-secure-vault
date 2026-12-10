@@ -1742,7 +1742,9 @@ def main():
           and "CanvasTexture" in _bundle_text
           and "doorX:5.8" in _bundle_text
           and "doorY:1.15" in _bundle_text
-          and "toneMappingExposure=.95" in _bundle_text,
+          and "toneMappingExposure=.95" in _bundle_text
+          and "clock.reset" in _bundle_text
+          and "clock.start" not in _bundle_text,
           "v4.1.0 scene framing missing from the bundle")
     check("Telegram + Instagram design layer (gradient accents, "
           "story-ring thumbs, toggle switch, pill buttons)",

@@ -18,7 +18,10 @@ export function CinemaCanvas({ mode }) {
       sceneRef.current = scene;
       scene.setMode(mode);
       scene.start();
-    } catch {
+    } catch (err) {
+      /* Log it: a silent fallback hides real regressions (the
+         scene is the whole point of the design). */
+      console.error("Cinematic scene failed to start:", err);
       setFailed(true);
     }
     return () => {
