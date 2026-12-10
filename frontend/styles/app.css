@@ -1,4 +1,4 @@
-/* VAULT v4.0.0 — 3D cinematic design.
+/* VAULT v4.1.0 — 3D cinematic design.
    Jet black + gold armor, now alive: a Three.js scene (rotating
    gold vault door, gold dust, mouse parallax) plays on a fixed
    full-screen canvas behind the app; panels are glass, the
@@ -371,3 +371,217 @@ button:disabled { opacity: 0.55; transform: none; }
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* --- v4.1.0 — Telegram + Instagram polish ---------------------------
+   Same jet black + gold VAULT base, now speaking modern social-app
+   premium instead of plain admin dashboard:
+   - Telegram: clean minimal layout, soft rounded corners, pill
+     buttons, smooth fluid transitions, tidy spacing, a Telegram
+     blue accent for focus rings, toggles and status pills.
+   - Instagram: purple-pink-orange gradient accents (tasteful,
+     never loud), story-ring circles on the shield and on every
+     file thumbnail, bold clean type, feed-like cards for files.
+   The 3D gold vault scene stays as the cinematic backdrop; the
+   foreground now feels like a polished modern app on top of it. */
+
+:root {
+  --tg-blue: #2aabee;
+  --tg-blue-soft: rgba(42, 171, 238, 0.14);
+  --ig-grad: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888);
+  --radius-lg: 20px;
+  --radius-md: 16px;
+  --ease-app: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* --- Auth card: wider, rounder, more opaque so the 3D door can
+   never bleed through the form; gradient hairline on top. --- */
+.auth {
+  width: 400px;
+  background: rgba(10, 10, 10, 0.88);
+  border-radius: 24px;
+  padding: 36px 32px;
+  overflow: hidden;
+}
+.auth::before {
+  content: ""; display: block; height: 3px; margin: -36px -32px 32px;
+  background: var(--ig-grad);
+  opacity: 0.9;
+}
+/* Shield in an Instagram story ring: gradient circle behind it. */
+.auth .shield-mark {
+  width: 76px; height: 76px; padding: 14px;
+  border-radius: 50%;
+  background: var(--ig-grad);
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.9), 0 0 32px rgba(220, 39, 103, 0.35);
+  filter: none;
+}
+.auth .shield-mark path { stroke: #fff; }
+.auth h1 { font-size: 56px; letter-spacing: 0.16em; padding-left: 0.16em; }
+
+/* --- Controls: Telegram soft rounding, blue focus ring. --- */
+input, select {
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.045);
+  border-color: #2e2e2e;
+  transition: border-color 0.2s var(--ease-app), box-shadow 0.2s var(--ease-app);
+}
+input:focus, select:focus {
+  outline: none;
+  border-color: var(--tg-blue);
+  box-shadow: 0 0 0 3px var(--tg-blue-soft);
+}
+label { font-weight: 600; }
+
+/* --- Buttons: pill CTAs, fluid press. --- */
+button {
+  height: 52px; border-radius: 999px; font-size: 16px;
+  transition: transform 0.18s var(--ease-app), box-shadow 0.18s var(--ease-app),
+    background 0.18s var(--ease-app), border-color 0.18s var(--ease-app);
+}
+button:active { transform: scale(0.98); }
+button.ghost { border-radius: 999px; height: 52px; }
+.menu > button { height: 44px; border-radius: 999px; }
+
+/* --- Top bar: avatar in a story ring, live status as a pill. --- */
+.avatar {
+  width: 36px; height: 36px; padding: 2px;
+  border: 2px solid transparent;
+  background: linear-gradient(#000, #000) padding-box, var(--ig-grad) border-box;
+}
+.avatar.big { width: 76px; height: 76px; }
+.livedot {
+  background: rgba(125, 255, 154, 0.12);
+  color: var(--ok);
+  padding: 5px 12px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+}
+.livedot.off { background: rgba(255, 255, 255, 0.06); }
+.brand { font-size: 22px; }
+
+/* --- Menu: Telegram-style floating sheet. --- */
+.menudrop {
+  border-radius: 18px; padding: 8px;
+  background: rgba(20, 20, 20, 0.96);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  animation: riseIn 0.25s var(--ease-app) both;
+}
+.menudrop button {
+  height: 44px; border-radius: 12px; padding: 0 14px;
+  transition: background 0.15s ease;
+}
+.menudrop button:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+
+/* --- Panels: rounder, roomier, bold clean type (Instagram). --- */
+.panel { border-radius: var(--radius-lg); padding: 28px; }
+.panel h2 { font-size: 44px; font-weight: 900; letter-spacing: -0.03em; }
+.panel::before {
+  content: ""; display: block; height: 3px; margin: -28px -28px 24px;
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(90deg, rgba(201,162,39,0.9), rgba(220,39,103,0.55), rgba(42,171,238,0.4));
+  opacity: 0.55;
+}
+
+/* --- Drop zone: rounded media card, gradient border on hover. --- */
+.dropzone {
+  border-radius: var(--radius-lg);
+  padding: 56px 20px;
+  background: rgba(255, 255, 255, 0.02);
+  transition: border-color 0.2s var(--ease-app), box-shadow 0.2s var(--ease-app),
+    transform 0.2s var(--ease-app);
+}
+.dropzone::before {
+  content: "+";
+  display: block; width: 52px; height: 52px; margin: 0 auto 14px;
+  line-height: 50px; font-size: 30px; font-weight: 300; color: #fff;
+  border-radius: 50%; background: var(--ig-grad);
+  box-shadow: 0 8px 24px rgba(220, 39, 103, 0.35);
+}
+.dropzone:hover { border-color: rgba(201, 162, 39, 0.6); }
+.dropzone.over {
+  border: 1.5px dashed transparent;
+  background:
+    linear-gradient(rgba(12, 12, 12, 0.92), rgba(12, 12, 12, 0.92)) padding-box,
+    var(--ig-grad) border-box;
+  box-shadow: 0 0 40px rgba(220, 39, 103, 0.22);
+  transform: scale(1.01);
+}
+
+/* --- File feed: Instagram-style cards with story-ring thumbs. --- */
+.filelist li {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 18px;
+  padding: 16px;
+  margin-bottom: 12px;
+  align-items: center;
+  transition: transform 0.18s var(--ease-app), border-color 0.18s var(--ease-app),
+    background 0.18s var(--ease-app);
+}
+.filelist li:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(201, 162, 39, 0.35);
+  transform: translateY(-1px);
+}
+.filethumb {
+  flex: 0 0 auto; width: 46px; height: 46px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  font-size: 20px; font-weight: 900; color: #fff;
+  background:
+    linear-gradient(#141414, #141414) padding-box,
+    var(--ig-grad) border-box;
+  border: 2px solid transparent;
+}
+.filelist .name { flex: 1 1 auto; font-size: 15px; }
+.filelist .meta { flex: 1 1 100%; margin-left: 58px; }
+.filelist button {
+  width: auto; height: 36px; padding: 0 14px;
+  font-size: 13px; border-radius: 999px; margin: 0;
+}
+.filelist button.danger { background: var(--danger-bg); color: var(--danger); box-shadow: none; }
+.filelist li.muted { background: transparent; border: none; }
+
+/* --- Telegram toggle switch for "Encrypt in my browser first". --- */
+label.checkline { gap: 12px; font-weight: 600; cursor: pointer; }
+input.check {
+  appearance: none; -webkit-appearance: none;
+  width: 50px; height: 30px; margin: 0; padding: 0;
+  border-radius: 999px; border: none;
+  background: #333; position: relative; cursor: pointer;
+  transition: background 0.2s var(--ease-app);
+  flex-shrink: 0;
+}
+input.check::after {
+  content: ""; position: absolute; top: 3px; left: 3px;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  transition: transform 0.2s var(--ease-app);
+}
+input.check:checked { background: var(--tg-blue); }
+input.check:checked::after { transform: translateX(20px); }
+
+/* --- Search: Telegram pill search bar. Sort/category rows tidy. --- */
+#search {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border-color: transparent;
+  margin-bottom: 16px;
+}
+.sortrow {
+  display: flex; align-items: center; gap: 12px;
+  margin-bottom: 12px; font-weight: 600;
+}
+.sortrow select { flex: 1; margin-top: 0; }
+
+/* --- Inline boxes and version rows match the card language. --- */
+.inlinebox { border-radius: var(--radius-md); }
+.inlinebox button { height: 44px; border-radius: 999px; }
+.versionrow button { height: 36px; border-radius: 999px; }
+.swatches .swatch { transition: transform 0.15s var(--ease-app); }
+.swatches .swatch:hover { transform: scale(1.12); }

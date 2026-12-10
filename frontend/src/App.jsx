@@ -1,4 +1,4 @@
-/* VAULT React app v4.0.0 — 3D cinematic design.
+/* VAULT React app v4.1.0 — 3D cinematic design.
    Views: login → register → 2FA → dashboard (upload / recent /
    all files / settings panels). Talks to the FastAPI backend on
    the same origin. A Three.js cinematic scene (rotating gold

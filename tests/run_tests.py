@@ -1,4 +1,4 @@
-"""VAULT v4.0.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v4.1.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -62,6 +62,11 @@ checks, in order:
       gold vault door + gold dust, mouse parallax) behind the
       app, glass panels, gold shimmer title, graceful fallback
       to the CSS gradient when WebGL is unavailable
+  19. v4.1.0 — 3D scene reframed from real screenshots (soft
+      round bokeh dust, door framed away from content, lower
+      exposure) + Telegram/Instagram design language: gradient
+      accents, story-ring thumbnails, Telegram toggle switch and
+      pill buttons, feed-like file cards
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -617,8 +622,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v4.0.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "4.0.0"
+        check("health v4.1.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "4.1.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -807,7 +812,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v4.0.0" in html,
+              and b"VAULT v4.1.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1404,7 +1409,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "4.0.0" in _p.stdout,
+              _p.returncode == 0 and "4.1.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1729,6 +1734,24 @@ def main():
           "CinemaCanvas" in _app_text
           and 'mode={view === "dashboard" ? "ambient" : "hero"}' in _app_text,
           "CinemaCanvas not mounted in App.jsx")
+
+    # --- v4.1.0 — 3D scene reframed + Telegram/Instagram polish ---
+    check("Cinematic scene reframed (soft round bokeh dust, door "
+          "away from content, lower exposure)",
+          "createRadialGradient" in _bundle_text
+          and "CanvasTexture" in _bundle_text
+          and "doorX:5.8" in _bundle_text
+          and "doorY:1.15" in _bundle_text
+          and "toneMappingExposure=.95" in _bundle_text,
+          "v4.1.0 scene framing missing from the bundle")
+    check("Telegram + Instagram design layer (gradient accents, "
+          "story-ring thumbs, toggle switch, pill buttons)",
+          "ig-grad" in _css_text
+          and "filethumb" in _css_text
+          and "input.check:checked" in _css_text
+          and "--tg-blue" in _css_text
+          and "filethumb" in _bundle_text,
+          "v4.1.0 Telegram/Instagram CSS missing")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {

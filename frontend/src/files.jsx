@@ -1,4 +1,4 @@
-/* VAULT React app v4.0.0 — file list item + multi-file upload.
+/* VAULT React app v4.1.0 — file list item + multi-file upload.
    One file row: name, meta, Download (asks the file password
    inline), Versions (inline list, download or restore any
    version), Share (inline form, password link), Delete. Upload:
@@ -133,6 +133,9 @@ export function FileItem({ f, onChanged }) {
 
   return (
     <li>
+      <span className="filethumb" aria-hidden="true">
+        {String(f.filename || "?").charAt(0).toUpperCase()}
+      </span>
       <span className="name">{f.filename}</span>
       <span className="meta">{meta}</span>
       <button type="button" onClick={() => toggle("download")}>Download</button>
@@ -308,6 +311,9 @@ export function UploadPanel({ appearance, onUploaded }) {
       <ul id="queueList" className="filelist">
         {queue.map((item, i) => (
           <li key={item.file.name + i}>
+            <span className="filethumb" aria-hidden="true">
+              {String(item.file.name || "?").charAt(0).toUpperCase()}
+            </span>
             <span className="name">{item.file.name}</span>
             <span className="meta">
               {fmtSize(item.file.size)} · {item.file.type || "unknown type"} · {item.status}

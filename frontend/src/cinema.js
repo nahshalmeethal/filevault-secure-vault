@@ -1,10 +1,16 @@
-/* VAULT v4.0.0 — cinematic 3D scene (Three.js).
+/* VAULT v4.1.0 — cinematic 3D scene (Three.js).
    A rotating gold vault door in a drifting gold particle field,
    with cinematic lighting, fog and mouse parallax. Pure
    atmosphere: the canvas sits behind the app, never captures
    input, and if WebGL is unavailable the constructor throws
    CinemaUnavailable so the caller falls back to the CSS
-   gradient — the vault still works fully. */
+   gradient — the vault still works fully.
+   v4.1.0: particles are soft round bokeh dots (canvas sprite,
+   not squares), exposure pulled down so the gold never blows
+   out, and the door is framed AWAY from the content — hero
+   mode floats it high behind the auth card, ambient mode tucks
+   a small dim wheel at the right edge so it never crosses a
+   form again. */
 import * as THREE from "three";
 
 const GOLD = 0xc9a227;
@@ -32,8 +38,8 @@ export class CinematicScene {
     this.running = false;
     this.pointer = { x: 0, y: 0 };
     this.pointerTarget = { x: 0, y: 0 };
-    this.clock = new THREE.Clock();
-    this.doorSpin = 0.07;
+    this.clock = new THREE.Timer();
+    this.doorSpin = 0.05;
     this.baseTiltX = 0.14;
     this.baseTiltY = -0.18;
     this.reducedMotion = false;
@@ -52,7 +58,7 @@ export class CinematicScene {
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 0.95;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x000000);
@@ -62,9 +68,11 @@ export class CinematicScene {
       55, window.innerWidth / window.innerHeight, 0.1, 100);
     this.camera.position.set(0, 0.4, 7.4);
 
-    /* Cinematic lighting — warm gold key, gold rim, soft fill. */
+    /* Cinematic lighting — warm gold key, gold rim, soft fill.
+       Kept below blow-out: the door should read as brushed
+       gold, not a white disc. */
     this.scene.add(new THREE.AmbientLight(0x2a2416, 1.4));
-    const key = new THREE.SpotLight(0xffd97a, 900, 40, Math.PI / 5, 0.5, 1.6);
+    const key = new THREE.SpotLight(0xffd97a, 700, 40, Math.PI / 5, 0.5, 1.6);
     key.position.set(5, 7, 6);
     this.scene.add(key);
     const rim = new THREE.PointLight(GOLD, 60, 30, 1.8);
@@ -145,9 +153,11 @@ export class CinematicScene {
     return g;
   }
 
-  /* Gold dust: 800 points drifting upward, additive glow. */
+  /* Gold dust: soft round bokeh dots drifting upward, additive
+     glow. Each point uses a radial-gradient sprite so the dust
+     reads as light, never as square confetti. */
   buildParticles() {
-    const count = 800;
+    const count = 500;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
     const c = new THREE.Color();
@@ -155,8 +165,8 @@ export class CinematicScene {
       pos[i * 3] = (Math.random() - 0.5) * 22;
       pos[i * 3 + 1] = (Math.random() - 0.5) * 13;
       pos[i * 3 + 2] = (Math.random() - 0.5) * 10 - 2;
-      const shade = 0.45 + Math.random() * 0.55;
-      c.setHex(Math.random() < 0.75 ? GOLD : GOLD_BRIGHT)
+      const shade = 0.35 + Math.random() * 0.5;
+      c.setHex(Math.random() < 0.8 ? GOLD : 0xfff2c0)
         .multiplyScalar(shade);
       col[i * 3] = c.r;
       col[i * 3 + 1] = c.g;
@@ -165,11 +175,24 @@ export class CinematicScene {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    /* Soft round sprite: white centre fading to transparent. */
+    const cv = document.createElement("canvas");
+    cv.width = 64;
+    cv.height = 64;
+    const ctx = cv.getContext("2d");
+    const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255,255,255,1)");
+    grad.addColorStop(0.35, "rgba(255,255,255,0.7)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    const sprite = new THREE.CanvasTexture(cv);
     const mat = new THREE.PointsMaterial({
-      size: 0.055,
+      size: 0.14,
+      map: sprite,
       vertexColors: true,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.75,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       sizeAttenuation: true,
@@ -177,21 +200,24 @@ export class CinematicScene {
     const points = new THREE.Points(geo, mat);
     points.userData.speeds = new Float32Array(count)
       .map(() => 0.05 + Math.random() * 0.12);
+    points.userData.sprite = sprite;
     return points;
   }
 
-  /* hero: door big and centred behind the auth panel.
-     ambient: door smaller, pushed to the side, calmer — the
-     dashboard stays readable over it. */
+  /* hero: door smaller and floated HIGH behind the auth card,
+     so it crowns the panel instead of sitting inside it.
+     ambient: door small, dim and tucked at the far right edge,
+     well clear of the centred dashboard column — it must never
+     cross a form or a file row again. */
   setMode(mode) {
     this.mode = mode;
     this.targets = mode === "ambient" ? {
-      doorScale: 0.55, doorX: 2.7, doorY: -1.7, doorZ: -1.6,
-      camZ: 7.8, spin: 0.03, particleOpacity: 0.5,
+      doorScale: 0.42, doorX: 5.8, doorY: -2.7, doorZ: -2.6,
+      camZ: 8.2, spin: 0.02, particleOpacity: 0.3,
       tiltX: 0.1, tiltY: -0.12,
     } : {
-      doorScale: 1.0, doorX: 0, doorY: 0.55, doorZ: 0,
-      camZ: 7.4, spin: 0.07, particleOpacity: 0.9,
+      doorScale: 0.82, doorX: 0, doorY: 1.15, doorZ: 0,
+      camZ: 8.0, spin: 0.05, particleOpacity: 0.65,
       tiltX: 0.14, tiltY: -0.18,
     };
     if (!this.current) this.current = { ...this.targets };
@@ -217,8 +243,9 @@ export class CinematicScene {
 
   frame() {
     if (!this.running) return;
+    this.clock.update();
     const dt = Math.min(this.clock.getDelta(), 0.05);
-    const t = this.clock.elapsedTime;
+    const t = this.clock.getElapsed();
     /* Ease mode params toward their targets. */
     const k = 1 - Math.exp(-dt * 2.2);
     for (const key of Object.keys(this.targets)) {
@@ -277,9 +304,10 @@ export class CinematicScene {
       if (obj.geometry) obj.geometry.dispose();
       if (obj.material) {
         (Array.isArray(obj.material) ? obj.material : [obj.material])
-          .forEach((m) => m.dispose());
+          .forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
       }
     });
+    if (this.particles.userData.sprite) this.particles.userData.sprite.dispose();
     this.renderer.dispose();
   }
 }

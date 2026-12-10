@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FileVault — build the React frontend (v4.0.0).
+# FileVault — build the React frontend (v4.1.0).
 #
 # Usage (from anywhere):
 #   frontend/build.sh

@@ -1,4 +1,4 @@
-/* VAULT React app v4.0.0 — dashboard shell: slim top bar with a
+/* VAULT React app v4.1.0 — dashboard shell: slim top bar with a
    Menu button, one panel at a time (upload / recent / all files /
    settings), live sync over WebSocket. */
 import React, { useCallback, useEffect, useRef, useState } from "react";

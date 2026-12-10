@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (denied 2026-12-09, not live): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) was denied by is-a.dev ("Not Related to Software Development") and has been re-filed as PR [#65054](https://github.com/is-a-dev/register/pull/65054) with the live Render site as the preview. It will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v4.0.0** · MIT License
+**Version: v4.1.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v4.0.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v4.1.0-brightgreen)](README.md)
 
 ---
 
@@ -930,7 +930,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v4.0.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v4.1.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -1020,6 +1020,32 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v4.1.0 (3D scene reframed + Telegram / Instagram polish)
+
+- **Scene reframed from real screenshots** — the v4.0.0 door sat
+  right behind the forms and its spokes showed through the
+  panels. Now the hero door floats high above the auth card and
+  the ambient door is a small dim wheel tucked at the far right
+  edge, well clear of the dashboard column. The gold dust is
+  soft round bokeh (radial-gradient sprite) instead of square
+  confetti, and the exposure is pulled down so the gold never
+  blows out to white. Implemented in `frontend/src/cinema.js`.
+- **Telegram + Instagram design language** — same jet black +
+  gold VAULT base, now with Telegram's clean minimal layout,
+  pill buttons, soft rounding and blue focus rings / toggle
+  switch, and Instagram's purple-pink-orange gradient accents,
+  story-ring circles (shield mark, avatar, every file
+  thumbnail) and feed-like file cards with bold clean type.
+  Implemented in `frontend/styles/app.css` +
+  `frontend/src/files.jsx`.
+- **Small fixes** — inline SVG favicon (no more 404 for
+  `/favicon.ico`); THREE.Clock replaced with THREE.Timer
+  (Clock is deprecated in Three r187).
+- **Same vault underneath** — login, WebAuthn passkey unlock,
+  upload, search, sort, category filter, share links,
+  versioning, settings and storage usage are all unchanged.
+  192 checks total in `tests/run_tests.py`.
 
 ### v4.0.0 (3D cinematic redesign)
 
