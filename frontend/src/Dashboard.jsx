@@ -17,6 +17,7 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
   const [listError, setListError] = useState("");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("newest");
+  const [category, setCategory] = useState("");
   const ws = useRef(null);
   const avatarUrlRef = useRef("");
 
@@ -102,9 +103,16 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
   const filtered = !query ? files : files.filter((f) =>
     [f.filename, f.label, f.category, f.notes]
       .some((v) => String(v || "").toLowerCase().includes(query)));
+  /* v3.3.0 — category filter: the distinct categories on this
+     user's files, sorted, so the list can be narrowed to one kind
+     of file. Applied after the search filter, before the sort. */
+  const categories = [...new Set(files.map((f) =>
+    String(f.category || "").trim()).filter(Boolean))].sort();
+  const byCategory = !category ? filtered : filtered.filter((f) =>
+    String(f.category || "").trim() === category);
   /* v3.1.0 — sort the All files list: newest / oldest / name /
      size, applied after the search filter. */
-  const sorted = [...filtered].sort((a, b) => {
+  const sorted = [...byCategory].sort((a, b) => {
     if (sort === "oldest")
       return String(a.created_at || "").localeCompare(String(b.created_at || ""));
     if (sort === "name")
@@ -195,9 +203,12 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            {query && (
+            {(query || category) && (
               <p id="matchCount" className="muted">
-                {sorted.length} of {files.length} file{files.length === 1 ? "" : "s"} match “{search.trim()}”
+                {sorted.length} of {files.length} file{files.length === 1 ? "" : "s"} match
+                {query ? ` “${search.trim()}”` : ""}
+                {query && category ? " in " : ""}
+                {category ? `category “${category}”` : ""}
               </p>
             )}
             <label className="sortrow" htmlFor="sortSelect">
@@ -213,6 +224,19 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
                 <option value="name-desc">Name Z–A</option>
                 <option value="largest">Largest first</option>
                 <option value="smallest">Smallest first</option>
+              </select>
+            </label>
+            <label className="sortrow" htmlFor="categorySelect">
+              Category
+              <select
+                id="categorySelect"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                <option value="">All categories</option>
+                {categories.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
               </select>
             </label>
             <p id="usageLine" className="muted">
@@ -232,7 +256,10 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
                 <li className="muted">No files yet — upload your first one.</li>
               )}
               {files.length > 0 && !sorted.length && (
-                <li className="muted">No files match “{search.trim()}” — try a different word.</li>
+                <li className="muted">
+                  No files match{query ? ` “${search.trim()}”` : ""}
+                  {category ? ` in category “${category}”` : ""} — try a different word.
+                </li>
               )}
             </ul>
           </div>

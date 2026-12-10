@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (pending approval, not live yet): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) is still pending maintainer review, and it will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v3.2.0** · MIT License
+**Version: v3.3.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v3.2.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v3.3.0-brightgreen)](README.md)
 
 ---
 
@@ -114,6 +114,7 @@ In an era where data breaches are common, FileVault gives you:
 - 🎨 **Fully customizable** — dark / light / system theme, accent colour, app name, welcome message, layout density — saved to your account
 - 📤 **Multi-file Drag & Drop Upload** — pick or drop many files at once (any type, no count limit), one "Upload all", per-file done/failed
 - 🔍 **Search by name, label, category or notes** — filter your files in All files instantly; the list shows how many files matched, and says so plainly when nothing matches (v3.2.0)
+- 🗂️ **Filter by category** — a Category dropdown in All files lists the categories on your files, so you can narrow the list to one kind of file; it works together with search and sort, and the match count updates to match (v3.3.0)
 - ↕️ **Sort your files** — All files can be sorted by newest, oldest, name A–Z / Z–A, or largest / smallest (v3.1.0)
 - ⚡ **Live Sync** — uploads, deletes and restores appear instantly in every open tab (WebSocket)
 - 🌐 **Works in any browser** — narrow, centred layout on desktop and tablet, no app to install
@@ -921,7 +922,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v3.2.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v3.3.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -1011,6 +1012,18 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v3.3.0 (filter All files by category)
+
+- **Category filter in All files** — a Category dropdown under the
+  search box lists the distinct categories on your files (built from
+  the files themselves, so it only ever shows categories you actually
+  use), with "All categories" to clear it. It applies after the
+  search filter and before the sort, so search, category and sort all
+  work together, and the "N of M files match …" line and the
+  no-match message say which category is active. Implemented in
+  `frontend/src/Dashboard.jsx`, covered by a new check in
+  `tests/run_tests.py` (187 checks total).
 
 ### v3.2.0 (search finds files by label, category and notes)
 

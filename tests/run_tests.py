@@ -613,8 +613,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v3.2.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "3.2.0"
+        check("health v3.3.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "3.3.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -803,7 +803,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v3.2.0" in html,
+              and b"VAULT v3.3.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1400,7 +1400,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "3.2.0" in _p.stdout,
+              _p.returncode == 0 and "3.3.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1691,6 +1691,16 @@ def main():
           and "matchCount" in _bundle_text
           and "Search by name, label, category or notes" in _bundle_text,
           "search covers 4 fields, shows match count and no-match line")
+
+    # --- v3.3.0 — category filter in All files ---
+    check("Category filter in All files (v3.3.0)",
+          'id="categorySelect"' in _dash_text
+          and "All categories" in _dash_text
+          and "categories" in _dash_text
+          and "byCategory" in _dash_text
+          and "categorySelect" in _bundle_text
+          and "All categories" in _bundle_text,
+          "category dropdown lists distinct categories and filters the list")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {
