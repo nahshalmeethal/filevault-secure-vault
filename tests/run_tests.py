@@ -1,4 +1,4 @@
-"""VAULT v4.1.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v4.2.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -67,6 +67,9 @@ checks, in order:
       exposure) + Telegram/Instagram design language: gradient
       accents, story-ring thumbnails, Telegram toggle switch and
       pill buttons, feed-like file cards
+  20. v4.2.0 — bulk delete in All files: tick rows (or Select all
+      shown), one confirm deletes every ticked file, failures are
+      reported and the survivors stay listed
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -622,8 +625,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v4.1.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "4.1.0"
+        check("health v4.2.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "4.2.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -812,7 +815,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v4.1.0" in html,
+              and b"VAULT v4.2.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1409,7 +1412,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "4.1.0" in _p.stdout,
+              _p.returncode == 0 and "4.2.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1681,6 +1684,8 @@ def main():
     # --- v3.1.0 — All files sort control ---
     _dash_text = open(os.path.join(_root, "frontend", "src",
                                   "Dashboard.jsx"), encoding="utf-8").read()
+    _files_text = open(os.path.join(_root, "frontend", "src",
+                                   "files.jsx"), encoding="utf-8").read()
     _app_text = open(os.path.join(_root, "frontend", "src",
                                  "App.jsx"), encoding="utf-8").read()
     check("All files sort control (v3.1.0)",
@@ -1754,6 +1759,20 @@ def main():
           and "--tg-blue" in _css_text
           and "filethumb" in _bundle_text,
           "v4.1.0 Telegram/Instagram CSS missing")
+
+    # --- v4.2.0 — bulk delete in All files ---
+    check("Bulk delete in All files (v4.2.0)",
+          'id="selectAll"' in _dash_text
+          and "toggleSelectAll" in _dash_text
+          and "deleteSelected" in _dash_text
+          and 'id="deleteSelectedBtn"' in _dash_text
+          and "Delete selected" in _dash_text
+          and "Clear selection" in _dash_text
+          and "selectable" in _dash_text
+          and "rowcheck" in _files_text
+          and "selectAll" in _bundle_text
+          and "Delete selected" in _bundle_text,
+          "select-all + delete-selected flow missing from All files")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {

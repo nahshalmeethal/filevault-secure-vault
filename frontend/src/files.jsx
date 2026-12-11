@@ -1,10 +1,12 @@
-/* VAULT React app v4.1.0 — file list item + multi-file upload.
+/* VAULT React app v4.2.0 — file list item + multi-file upload.
    One file row: name, meta, Download (asks the file password
    inline), Versions (inline list, download or restore any
-   version), Share (inline form, password link), Delete. Upload:
-   pick many files or drop many at once, one "Upload all" sends
-   them in a single request to /api/files/upload-many, each file
-   reports done/failed on its own. */
+   version), Share (inline form, password link), Delete. v4.2.0:
+   a row can also carry a selection checkbox (All files bulk
+   delete) via the selectable / checked / onToggleSelect props.
+   Upload: pick many files or drop many at once, one "Upload all"
+   sends them in a single request to /api/files/upload-many, each
+   file reports done/failed on its own. */
 import React, { useRef, useState } from "react";
 import { api, authedFetch } from "./api";
 import { decryptInBrowser, encryptInBrowser } from "./crypto";
@@ -49,7 +51,7 @@ async function downloadBlob(f, version, password) {
   triggerBrowserDownload(blob, f.filename);
 }
 
-export function FileItem({ f, onChanged }) {
+export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) {
   const [open, setOpen] = useState(null); // 'download' | 'versions' | 'share'
   const [dlPassword, setDlPassword] = useState("");
   const [dlError, setDlError] = useState("");
@@ -133,6 +135,15 @@ export function FileItem({ f, onChanged }) {
 
   return (
     <li>
+      {selectable && (
+        <input
+          type="checkbox"
+          className="rowcheck"
+          aria-label={"Select " + f.filename}
+          checked={!!checked}
+          onChange={() => onToggleSelect && onToggleSelect(f.file_id)}
+        />
+      )}
       <span className="filethumb" aria-hidden="true">
         {String(f.filename || "?").charAt(0).toUpperCase()}
       </span>

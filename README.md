@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (denied 2026-12-09, not live): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) was denied by is-a.dev ("Not Related to Software Development") and has been re-filed as PR [#65054](https://github.com/is-a-dev/register/pull/65054) with the live Render site as the preview. It will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v4.1.0** · MIT License
+**Version: v4.2.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v4.1.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v4.2.0-brightgreen)](README.md)
 
 ---
 
@@ -115,6 +115,7 @@ In an era where data breaches are common, FileVault gives you:
 - 🎨 **Fully customizable** — dark / light / system theme, accent colour, app name, welcome message, layout density — saved to your account
 - 📤 **Multi-file Drag & Drop Upload** — pick or drop many files at once (any type, no count limit), one "Upload all", per-file done/failed
 - 🔍 **Search by name, label, category or notes** — filter your files in All files instantly; the list shows how many files matched, and says so plainly when nothing matches (v3.2.0)
+- 🗑️ **Bulk delete** — tick one or more files in All files (or Select all shown) and delete them all with a single confirm; any file that fails to delete is reported and stays listed (v4.2.0)
 - 🗂️ **Filter by category** — a Category dropdown in All files lists the categories on your files, so you can narrow the list to one kind of file; it works together with search and sort, and the match count updates to match (v3.3.0)
 - ↕️ **Sort your files** — All files can be sorted by newest, oldest, name A–Z / Z–A, or largest / smallest (v3.1.0)
 - ⚡ **Live Sync** — uploads, deletes and restores appear instantly in every open tab (WebSocket)
@@ -930,7 +931,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v4.1.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v4.2.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -1020,6 +1021,20 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v4.2.0 (bulk delete in All files)
+
+- **Bulk delete** — every row in All files now has a checkbox.
+  Tick one or more files, or "Select all shown" to tick the whole
+  filtered list, then "Delete selected (N)" deletes them all after
+  a single confirmation, using the same secure-delete endpoint as
+  the per-file Delete button. If a file fails to delete, an error
+  line says how many failed and those files stay listed; the
+  selection is cleared and the list refreshes. Implemented in
+  `frontend/src/Dashboard.jsx` + `frontend/src/files.jsx`
+  (checkbox + bulk row) and `frontend/styles/app.css`
+  (`.bulkrow` / `.rowcheck`). 193 checks total in
+  `tests/run_tests.py`.
 
 ### v4.1.0 (3D scene reframed + Telegram / Instagram polish)
 

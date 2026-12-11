@@ -579,6 +579,16 @@ input.check:checked::after { transform: translateX(20px); }
 }
 .sortrow select { flex: 1; margin-top: 0; }
 
+/* v4.2.0 — bulk delete row in All files: select-all toggle plus
+   the delete-selected action, and the per-row checkbox. */
+.bulkrow {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.bulkrow .checkline { margin-bottom: 0; }
+.bulkrow button { height: 40px; border-radius: 999px; }
+input.rowcheck { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--gold); }
+
 /* --- Inline boxes and version rows match the card language. --- */
 .inlinebox { border-radius: var(--radius-md); }
 .inlinebox button { height: 44px; border-radius: 999px; }

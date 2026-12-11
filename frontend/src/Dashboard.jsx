@@ -1,4 +1,4 @@
-/* VAULT React app v4.1.0 — dashboard shell: slim top bar with a
+/* VAULT React app v4.2.0 — dashboard shell: slim top bar with a
    Menu button, one panel at a time (upload / recent / all files /
    settings), live sync over WebSocket. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -18,6 +18,10 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("newest");
   const [category, setCategory] = useState("");
+  /* v4.2.0 — bulk delete: file_ids ticked in All files. Kept as
+     an array so the count and the delete loop stay simple. */
+  const [selected, setSelected] = useState([]);
+  const [bulkError, setBulkError] = useState("");
   const ws = useRef(null);
   const avatarUrlRef = useRef("");
 
@@ -91,6 +95,40 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
   function menuGo(next) {
     setMenuOpen(false);
     setPanel(next);
+  }
+
+  /* v4.2.0 — bulk delete helpers. Selection only ever holds ids
+     from the current All-files view, so a file deleted elsewhere
+     cannot linger as a stale tick. */
+  function toggleSelect(fileId) {
+    setSelected((s) => s.includes(fileId)
+      ? s.filter((id) => id !== fileId)
+      : [...s, fileId]);
+  }
+  function toggleSelectAll(visible) {
+    const ids = visible.map((f) => f.file_id);
+    const allTicked = ids.length > 0 && ids.every((id) => selected.includes(id));
+    setSelected((s) => allTicked
+      ? s.filter((id) => !ids.includes(id))
+      : [...new Set([...s, ...ids])]);
+  }
+  async function deleteSelected() {
+    if (!selected.length) return;
+    if (!window.confirm(
+      "Securely delete " + selected.length + " file"
+      + (selected.length === 1 ? "" : "s") + " (all versions)?")) return;
+    setBulkError("");
+    let failed = 0;
+    for (const fileId of selected) {
+      try {
+        await api("/api/files/" + fileId, { method: "DELETE" });
+      } catch {
+        failed += 1;
+      }
+    }
+    setSelected([]);
+    if (failed) setBulkError(failed + " file(s) could not be deleted — they are still listed.");
+    refreshList();
   }
 
   const recent = [...files]
@@ -239,6 +277,29 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
                 ))}
               </select>
             </label>
+            {sorted.length > 0 && (
+              <div className="bulkrow">
+                <label className="checkline">
+                  <input
+                    id="selectAll"
+                    type="checkbox"
+                    className="check"
+                    checked={sorted.length > 0 && sorted.every((f) => selected.includes(f.file_id))}
+                    onChange={() => toggleSelectAll(sorted)}
+                  />
+                  Select all {sorted.length} shown
+                </label>
+                {selected.length > 0 && (
+                  <>
+                    <button id="deleteSelectedBtn" type="button" className="danger" onClick={deleteSelected}>
+                      Delete selected ({selected.length})
+                    </button>
+                    <button type="button" className="ghost" onClick={() => setSelected([])}>Clear selection</button>
+                  </>
+                )}
+              </div>
+            )}
+            {bulkError && <p id="bulkError" className="error">{bulkError}</p>}
             <p id="usageLine" className="muted">
               {usage && (
                 `Storage: ${usage.file_count} file${usage.file_count === 1 ? "" : "s"} · ${fmtSize(usage.total_bytes)}`
@@ -250,7 +311,14 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
             <p id="listError" className="error">{listError}</p>
             <ul id="fileList" className="filelist">
               {sorted.map((f) => (
-                <FileItem key={f.file_id} f={f} onChanged={refreshList} />
+                <FileItem
+                  key={f.file_id}
+                  f={f}
+                  onChanged={refreshList}
+                  selectable
+                  checked={selected.includes(f.file_id)}
+                  onToggleSelect={toggleSelect}
+                />
               ))}
               {!files.length && (
                 <li className="muted">No files yet — upload your first one.</li>
