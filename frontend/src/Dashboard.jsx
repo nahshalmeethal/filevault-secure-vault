@@ -1,4 +1,4 @@
-/* VAULT React app v4.2.0 — dashboard shell: slim top bar with a
+/* VAULT React app v4.4.0 — dashboard shell: slim top bar with a
    Menu button, one panel at a time (upload / recent / all files /
    settings), live sync over WebSocket. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -111,6 +111,41 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
     setSelected((s) => allTicked
       ? s.filter((id) => !ids.includes(id))
       : [...new Set([...s, ...ids])]);
+  }
+  /* v4.4.0 — download selected as one ZIP: one password is
+     applied to every ticked file (upload-many stores a batch
+     under one password), files that will not decrypt with it
+     are skipped and named by the server, not failed. */
+  async function downloadSelected() {
+    if (!selected.length) return;
+    const password = window.prompt(
+      "File password for the selected files (one password is applied to all of them):");
+    if (!password) return;
+    setBulkError("");
+    try {
+      const res = await authedFetch("/api/files/download-zip", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file_ids: selected, password }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || ("Download failed: " + res.status));
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "vault-files.zip";
+      a.click();
+      URL.revokeObjectURL(url);
+      const skipped = res.headers.get("X-Zip-Skipped");
+      if (skipped) {
+        setBulkError("Skipped (wrong password or browser-encrypted): " + skipped);
+      }
+    } catch (e) {
+      setBulkError(e.message);
+    }
   }
   async function deleteSelected() {
     if (!selected.length) return;
@@ -291,6 +326,9 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
                 </label>
                 {selected.length > 0 && (
                   <>
+                    <button id="downloadSelectedBtn" type="button" onClick={downloadSelected}>
+                      Download selected (.zip) ({selected.length})
+                    </button>
                     <button id="deleteSelectedBtn" type="button" className="danger" onClick={deleteSelected}>
                       Delete selected ({selected.length})
                     </button>

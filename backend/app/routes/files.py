@@ -44,7 +44,9 @@ with 400 — the GCM tag does not verify.
 Delete: secure deletion — every version blob is overwritten with
 random bytes before removal, and the action is written to the audit log.
 """
+import io
 import re
+import zipfile
 from datetime import datetime, timedelta, timezone
 
 from fastapi import (
@@ -257,6 +259,47 @@ def get_file(file_id: str, current: dict = Depends(get_current_user),
     return meta
 
 
+class UpdateDetailsRequest(BaseModel):
+    label: str | None = None
+    category: str | None = None
+    notes: str | None = None
+
+
+@router.patch("/{file_id}")
+async def update_file_details(
+    file_id: str, body: UpdateDetailsRequest,
+    current: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Edit a file's label, category and notes after upload (v4.3.0).
+
+    Only the fields actually sent are changed — the rest keep
+    their values. The filename, content and versions are never
+    touched here. Same length caps as upload (label 100,
+    category 50, notes 500); longer text is trimmed, not rejected.
+    Owner only: another user's file looks like it does not exist.
+    """
+    meta = storage.get_metadata(file_id, db)
+    if meta is None or meta.get("owner") != current["username"]:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="File not found.")
+    f = db.get(storage.File, file_id)
+    if body.label is not None:
+        f.label = body.label[:100]
+    if body.category is not None:
+        f.category = body.category[:50]
+    if body.notes is not None:
+        f.notes = body.notes[:500]
+    db.commit()
+    storage.audit("details_update", current["username"], file_id,
+                  meta["filename"], db=db)
+    await manager.broadcast(current["username"], {
+        "action": "details_update", "file_id": file_id,
+        "filename": meta["filename"],
+    })
+    return storage.get_metadata(file_id, db)
+
+
 @router.post("/{file_id}/download")
 async def download_file(
     file_id: str, body: DownloadRequest,
@@ -301,6 +344,85 @@ async def download_file(
         headers={"Content-Disposition":
                  f'attachment; filename="{meta["filename"]}"'},
     )
+
+
+class DownloadZipRequest(BaseModel):
+    file_ids: list[str]
+    password: str
+
+
+@router.post("/download-zip")
+async def download_zip(body: DownloadZipRequest,
+                       current: dict = Depends(get_current_user),
+                       db: Session = Depends(get_db)):
+    """Download several of the user's files as one ZIP (v4.4.0).
+
+    One password is applied to every selected file — the normal
+    case, since upload-many stores a whole batch under one
+    password. Each file is decrypted server-side (AES-256-GCM)
+    and written into the ZIP under its original filename; names
+    are de-duplicated inside the ZIP if two files ever share one.
+    A file whose password does not match, or whose blob is
+    browser-encrypted (the server cannot decrypt it), is skipped
+    and named in the X-Zip-Skipped response header instead of
+    failing the whole download — unless nothing at all could be
+    decrypted, which is a 400. Owner only: an id that is not
+    this user's file makes the whole request 404, like every
+    other file endpoint. Each included file is written to the
+    audit log as "download_zip".
+    """
+    if not body.file_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Select at least one file.")
+    skipped: list[str] = []
+    used_names: set[str] = set()
+    buf = io.BytesIO()
+    added = 0
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for file_id in body.file_ids:
+            meta, version, blob_name = _current_blob(file_id, db)
+            if meta is None or meta.get("owner") != current["username"]:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                    detail="File not found.")
+            if version is None or blob_name is None:
+                skipped.append(meta["filename"])
+                continue
+            blob = blobstore.get_blob(blob_name)
+            if blob is None:
+                skipped.append(meta["filename"])
+                continue
+            if meta.get("client_encrypted"):
+                skipped.append(meta["filename"]
+                               + " (browser-encrypted)")
+                continue
+            try:
+                plaintext = decrypt_file_bytes(blob, body.password)
+            except ValueError:
+                skipped.append(meta["filename"])
+                continue
+            name = meta["filename"]
+            base, dot, ext = name.rpartition(".")
+            n = 2
+            while name in used_names:
+                name = (f"{base} ({n}){dot}{ext}" if dot
+                        else f"{base} ({n})")
+                n += 1
+            used_names.add(name)
+            zf.writestr(name, plaintext)
+            storage.audit("download_zip", current["username"], file_id,
+                          meta["filename"], db=db)
+            added += 1
+    if added == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No files could be decrypted with that password.")
+    headers = {
+        "Content-Disposition": 'attachment; filename="vault-files.zip"',
+    }
+    if skipped:
+        headers["X-Zip-Skipped"] = ", ".join(skipped)
+    return Response(content=buf.getvalue(), media_type="application/zip",
+                    headers=headers)
 
 
 @router.delete("/{file_id}")

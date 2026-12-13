@@ -1,7 +1,9 @@
-/* VAULT React app v4.2.0 — file list item + multi-file upload.
+/* VAULT React app v4.3.0 — file list item + multi-file upload.
    One file row: name, meta, Download (asks the file password
    inline), Versions (inline list, download or restore any
-   version), Share (inline form, password link), Delete. v4.2.0:
+   version), Share (inline form, password link), Edit details
+   (v4.3.0: change label/category/notes after upload), Delete.
+   v4.2.0:
    a row can also carry a selection checkbox (All files bulk
    delete) via the selectable / checked / onToggleSelect props.
    Upload: pick many files or drop many at once, one "Upload all"
@@ -52,7 +54,7 @@ async function downloadBlob(f, version, password) {
 }
 
 export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) {
-  const [open, setOpen] = useState(null); // 'download' | 'versions' | 'share'
+  const [open, setOpen] = useState(null); // 'download' | 'versions' | 'share' | 'edit'
   const [dlPassword, setDlPassword] = useState("");
   const [dlError, setDlError] = useState("");
   const [versions, setVersions] = useState(null);
@@ -61,6 +63,11 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
   const [sharePassword, setSharePassword] = useState("");
   const [shareLink, setShareLink] = useState("");
   const [shareError, setShareError] = useState("");
+  // v4.3.0 — edit label/category/notes after upload.
+  const [editLabel, setEditLabel] = useState("");
+  const [editCategory, setEditCategory] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [editError, setEditError] = useState("");
 
   async function loadVersions() {
     setVerError("");
@@ -78,6 +85,32 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
     if (next === "versions") loadVersions();
     if (next !== "share") { setShareLink(""); setShareError(""); }
     if (next !== "download") setDlError("");
+    if (next === "edit") {
+      // Prefill with the current details when the panel opens.
+      setEditLabel(f.label || "");
+      setEditCategory(f.category || "");
+      setEditNotes(f.notes || "");
+      setEditError("");
+    }
+  }
+
+  async function doSaveDetails() {
+    setEditError("");
+    try {
+      await api(`/api/files/${f.file_id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          label: editLabel,
+          category: editCategory,
+          notes: editNotes,
+        }),
+      });
+      setOpen(null);
+      onChanged();
+    } catch (e) {
+      setEditError(e.message);
+    }
   }
 
   async function doDownload(version) {
@@ -152,6 +185,7 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
       <button type="button" onClick={() => toggle("download")}>Download</button>
       <button type="button" className="ghost" onClick={() => toggle("versions")}>Versions</button>
       <button type="button" className="ghost" onClick={() => toggle("share")}>Share</button>
+      <button type="button" className="ghost" onClick={() => toggle("edit")}>Edit details</button>
       <button type="button" className="danger" onClick={doDelete}>Delete</button>
 
       {open === "download" && (
@@ -189,6 +223,40 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
               {v.version === f.current_version && <span className="muted">current</span>}
             </div>
           ))}
+        </div>
+      )}
+
+      {open === "edit" && (
+        <div className="inlinebox">
+          <label>
+            Label
+            <input
+              type="text"
+              placeholder="e.g. Passport scan"
+              value={editLabel}
+              onChange={(e) => setEditLabel(e.target.value)}
+            />
+          </label>
+          <label>
+            Category
+            <input
+              type="text"
+              placeholder="e.g. Personal"
+              value={editCategory}
+              onChange={(e) => setEditCategory(e.target.value)}
+            />
+          </label>
+          <label>
+            Notes
+            <input
+              type="text"
+              placeholder="Optional"
+              value={editNotes}
+              onChange={(e) => setEditNotes(e.target.value)}
+            />
+          </label>
+          {editError && <p className="error">{editError}</p>}
+          <button type="button" onClick={doSaveDetails}>Save details</button>
         </div>
       )}
 

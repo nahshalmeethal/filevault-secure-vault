@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (denied 2026-12-09, not live): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) was denied by is-a.dev ("Not Related to Software Development") and has been re-filed as PR [#65054](https://github.com/is-a-dev/register/pull/65054) with the live Render site as the preview. It will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v4.2.0** · MIT License
+**Version: v4.4.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v4.2.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v4.4.0-brightgreen)](README.md)
 
 ---
 
@@ -116,6 +116,8 @@ In an era where data breaches are common, FileVault gives you:
 - 📤 **Multi-file Drag & Drop Upload** — pick or drop many files at once (any type, no count limit), one "Upload all", per-file done/failed
 - 🔍 **Search by name, label, category or notes** — filter your files in All files instantly; the list shows how many files matched, and says so plainly when nothing matches (v3.2.0)
 - 🗑️ **Bulk delete** — tick one or more files in All files (or Select all shown) and delete them all with a single confirm; any file that fails to delete is reported and stays listed (v4.2.0)
+- ✏️ **Edit file details** — change a file's label, category or notes after upload, right from its row in All files (Edit details → Save details); only the fields you change are updated, and the change is written to the audit trail (v4.3.0)
+- 📦 **Download selected as one ZIP** — tick files in All files and download them all as a single `vault-files.zip`; one file password is applied to every selected file, and any file that will not decrypt with it (or is browser-encrypted) is skipped and named instead of failing the whole download (v4.4.0)
 - 🗂️ **Filter by category** — a Category dropdown in All files lists the categories on your files, so you can narrow the list to one kind of file; it works together with search and sort, and the match count updates to match (v3.3.0)
 - ↕️ **Sort your files** — All files can be sorted by newest, oldest, name A–Z / Z–A, or largest / smallest (v3.1.0)
 - ⚡ **Live Sync** — uploads, deletes and restores appear instantly in every open tab (WebSocket)
@@ -855,9 +857,22 @@ GET /api/files/{file_id}
 GET /api/files/audit
 → the last 100 audit entries for your account
 
+PATCH /api/files/{file_id}
+Content-Type: application/json
+{"label": "new label", "category": "Personal", "notes": "…"}
+→ only the fields sent are changed; returns the updated file.
+Another user's file (or a missing one) returns 404.
+
 POST /api/files/{file_id}/download
 Content-Type: application/json
 {"password": "your-file-password"}
+
+POST /api/files/download-zip
+Content-Type: application/json
+{"file_ids": ["<id>", "<id>"], "password": "shared-file-password"}
+→ one ZIP of the files that decrypt with that password; files that
+will not decrypt (or are browser-encrypted) are skipped and named
+in the X-Zip-Skipped response header.
 
 DELETE /api/files/{file_id}
 
@@ -931,7 +946,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v4.2.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v4.4.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -1021,6 +1036,39 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v4.4.0 (download selected as one ZIP)
+
+- **Download selected as ZIP** — tick one or more files in All
+  files and "Download selected (.zip)" downloads them all as a
+  single `vault-files.zip`. One file password is applied to every
+  selected file (the normal case, since upload-many stores a whole
+  batch under one password); each file is decrypted server-side
+  and written into the ZIP under its original filename. A file
+  that will not decrypt with that password, or whose blob is
+  browser-encrypted, is skipped and named in the
+  `X-Zip-Skipped` response header instead of failing the whole
+  download; if nothing at all decrypts, the request is rejected.
+  Another user's file makes the whole request 404, like every
+  other file endpoint, and each included file is written to the
+  audit log. Implemented in `backend/app/routes/files.py` (new
+  `POST /api/files/download-zip` endpoint) and
+  `frontend/src/Dashboard.jsx` (Download selected button in the
+  bulk row). 208 checks total in `tests/run_tests.py`.
+
+### v4.3.0 (edit file details)
+
+- **Edit file details** — every file row in All files now has an
+  "Edit details" button. It opens an inline panel prefilled with
+  the file's current label, category and notes; "Save details"
+  sends `PATCH /api/files/{file_id}` and only the fields sent are
+  changed (same length caps as upload: label 100, category 50,
+  notes 500). The change is written to the audit log and pushed
+  to other open tabs over the live-sync WebSocket, and another
+  user's file returns 404 just like every other file endpoint.
+  Implemented in `backend/app/routes/files.py` (new PATCH
+  endpoint) and `frontend/src/files.jsx` (Edit details panel).
+  198 checks total in `tests/run_tests.py`.
 
 ### v4.2.0 (bulk delete in All files)
 

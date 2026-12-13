@@ -1,4 +1,4 @@
-"""VAULT v4.2.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v4.4.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -70,11 +70,20 @@ checks, in order:
   20. v4.2.0 — bulk delete in All files: tick rows (or Select all
       shown), one confirm deletes every ticked file, failures are
       reported and the survivors stay listed
+  21. v4.3.0 — edit file details: PATCH /api/files/{id} changes
+      label/category/notes after upload, only the fields sent are
+      changed, other users get 404; Edit details panel in All files
+  22. v4.4.0 — download selected as one ZIP: POST
+      /api/files/download-zip decrypts each ticked file with one
+      shared password and returns a ZIP; files that will not
+      decrypt are skipped and named in X-Zip-Skipped, other
+      users get 404; button in All files
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
 """
 import asyncio
+import io
 import json
 import os
 import subprocess
@@ -83,6 +92,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 BASE = "http://127.0.0.1:8001"
 ORIGINAL = b"FileVault Day 1 test file.\nSecret line: the eagle flies at midnight.\n"
@@ -210,6 +220,21 @@ def download(token, file_id, password, version=None):
                  "Authorization": f"Bearer {token}"}, method="POST")
     try:
         with urllib.request.urlopen(dl_req, timeout=10) as resp:
+            return resp.status, resp.read(), {k.lower(): v for k, v in resp.headers.items()}
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), {k.lower(): v for k, v in e.headers.items()}
+
+
+def download_zip(token, file_ids, password):
+    """POST /api/files/download-zip — returns (status, raw bytes, headers)."""
+    zip_req = urllib.request.Request(
+        BASE + "/api/files/download-zip",
+        data=json.dumps({"file_ids": file_ids,
+                         "password": password}).encode(),
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {token}"}, method="POST")
+    try:
+        with urllib.request.urlopen(zip_req, timeout=10) as resp:
             return resp.status, resp.read(), {k.lower(): v for k, v in resp.headers.items()}
     except urllib.error.HTTPError as e:
         return e.code, e.read(), {k.lower(): v for k, v in e.headers.items()}
@@ -625,8 +650,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v4.2.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "4.2.0"
+        check("health v4.4.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "4.4.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -674,6 +699,87 @@ def main():
         check("other user cannot see file", s == 404, f"status={s}")
         s, _, _ = download(bob, fid, "FilePass123!")
         check("other user cannot download file", s == 404, f"status={s}")
+
+        # --- Edit file details (v4.3.0) ---
+        s, edited = req("PATCH", f"/api/files/{fid}",
+                        {"label": "My secret note", "category": "Personal",
+                         "notes": "Updated after upload."}, token=token)
+        check("edit file details updates label/category/notes",
+              s == 200 and edited.get("label") == "My secret note"
+              and edited.get("category") == "Personal"
+              and edited.get("notes") == "Updated after upload.",
+              str(edited))
+        s, edited2 = req("PATCH", f"/api/files/{fid}",
+                         {"label": "Renamed again"}, token=token)
+        check("partial edit only changes the fields sent",
+              s == 200 and edited2.get("label") == "Renamed again"
+              and edited2.get("category") == "Personal"
+              and edited2.get("notes") == "Updated after upload.",
+              str(edited2))
+        s, _ = req("PATCH", f"/api/files/{fid}",
+                   {"label": "hacked"}, token=bob)
+        check("other user cannot edit file details", s == 404,
+              f"status={s}")
+        s, _ = req("PATCH", "/api/files/does-not-exist",
+                   {"label": "x"}, token=token)
+        check("edit of a missing file rejected", s == 404, f"status={s}")
+        # Put the original details back so later checks (e.g. the
+        # usage category breakdown) still see the uploaded values.
+        s, _ = req("PATCH", f"/api/files/{fid}",
+                   {"label": "test", "category": "Test",
+                    "notes": "v2 test"}, token=token)
+
+        # --- Download selected as one ZIP (v4.4.0) ---
+        zip_a = b"First file for the ZIP download.\n"
+        zip_b = b"Second file for the ZIP download.\n"
+        s, up_a = multipart_upload(token, zip_a, "zip-a.txt",
+                                   "FilePass123!")
+        zid_a = up_a.get("file_id", "") if isinstance(up_a, dict) else ""
+        s, up_b = multipart_upload(token, zip_b, "zip-b.txt",
+                                   "FilePass123!")
+        zid_b = up_b.get("file_id", "") if isinstance(up_b, dict) else ""
+        check("zip test files uploaded", s == 201 and zid_a and zid_b,
+              f"a={zid_a} b={zid_b}")
+        s, zip_bytes, zip_headers = download_zip(
+            token, [zid_a, zid_b], "FilePass123!")
+        zf = zipfile.ZipFile(io.BytesIO(zip_bytes)) if s == 200 else None
+        check("download-zip returns a ZIP with both files",
+              s == 200
+              and zip_headers.get("content-type", "").startswith(
+                  "application/zip")
+              and zf is not None
+              and sorted(zf.namelist()) == ["zip-a.txt", "zip-b.txt"]
+              and zf.read("zip-a.txt") == zip_a
+              and zf.read("zip-b.txt") == zip_b,
+              f"status={s} names={zf.namelist() if zf else None}")
+        s, _, _ = download_zip(token, [zid_a, zid_b], "WrongPass123!")
+        check("download-zip with a wrong password rejected", s == 400,
+              f"status={s}")
+        # A third file under a different password: the ZIP still
+        # comes back with the file that did decrypt, and the other
+        # one is named in X-Zip-Skipped.
+        s, up_c = multipart_upload(token, b"Other password file.\n",
+                                   "zip-c.txt", "OtherPass123!")
+        zid_c = up_c.get("file_id", "") if isinstance(up_c, dict) else ""
+        s, zip_bytes, zip_headers = download_zip(
+            token, [zid_a, zid_c], "FilePass123!")
+        zf = zipfile.ZipFile(io.BytesIO(zip_bytes)) if s == 200 else None
+        check("download-zip skips files that will not decrypt",
+              s == 200 and zf is not None
+              and zf.namelist() == ["zip-a.txt"]
+              and "zip-c.txt" in zip_headers.get("x-zip-skipped", ""),
+              f"status={s} skipped={zip_headers.get('x-zip-skipped')}")
+        s, _, _ = download_zip(bob, [zid_a, zid_b], "FilePass123!")
+        check("other user cannot download-zip", s == 404, f"status={s}")
+        s, _, _ = download_zip(token, [], "FilePass123!")
+        check("download-zip with no files rejected", s == 400,
+              f"status={s}")
+        # Clean up the three zip test files so later checks (list
+        # count, storage usage) still see only secret-note.txt.
+        for _zid in (zid_a, zid_b, zid_c):
+            s, _ = req("DELETE", f"/api/files/{_zid}", token=token)
+            check(f"zip test file {_zid[:8]} deleted", s == 200,
+                  f"status={s}")
 
         # --- Versioning (Enhancement 5) ---
         s, up2 = multipart_upload(token, V2_CONTENT, "secret-note.txt",
@@ -815,7 +921,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v4.2.0" in html,
+              and b"VAULT v4.4.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1412,7 +1518,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "4.2.0" in _p.stdout,
+              _p.returncode == 0 and "4.4.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1773,6 +1879,30 @@ def main():
           and "selectAll" in _bundle_text
           and "Delete selected" in _bundle_text,
           "select-all + delete-selected flow missing from All files")
+
+    # --- v4.3.0 — edit file details ---
+    check("Edit file details (v4.3.0)",
+          "editLabel" in _files_text
+          and "editCategory" in _files_text
+          and "editNotes" in _files_text
+          and "Edit details" in _files_text
+          and "Save details" in _files_text
+          and "doSaveDetails" in _files_text
+          and '"PATCH"' in _files_text
+          and "Edit details" in _bundle_text
+          and "Save details" in _bundle_text,
+          "edit-details flow missing from All files")
+
+    # --- v4.4.0 — download selected as one ZIP ---
+    check("Download selected as ZIP (v4.4.0)",
+          'id="downloadSelectedBtn"' in _dash_text
+          and "downloadSelected" in _dash_text
+          and "Download selected (.zip)" in _dash_text
+          and "/api/files/download-zip" in _dash_text
+          and "X-Zip-Skipped" in _dash_text
+          and "downloadSelectedBtn" in _bundle_text
+          and "Download selected (.zip)" in _bundle_text,
+          "zip button in bulk row, posts file_ids + password, names skipped files")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {
