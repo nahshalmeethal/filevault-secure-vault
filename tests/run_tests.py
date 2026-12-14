@@ -1,4 +1,4 @@
-"""VAULT v4.4.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v4.5.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -78,6 +78,11 @@ checks, in order:
       shared password and returns a ZIP; files that will not
       decrypt are skipped and named in X-Zip-Skipped, other
       users get 404; button in All files
+  23. v4.5.0 — make a copy: POST /api/files/{id}/duplicate copies
+      every version's encrypted blob under a new id named
+      "name (copy).ext"; the copy downloads with the same file
+      password, a second copy is "(copy 2)", other users get 404;
+      Make a copy button in All files
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -650,8 +655,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v4.4.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "4.4.0"
+        check("health v4.5.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "4.5.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -779,6 +784,38 @@ def main():
         for _zid in (zid_a, zid_b, zid_c):
             s, _ = req("DELETE", f"/api/files/{_zid}", token=token)
             check(f"zip test file {_zid[:8]} deleted", s == 200,
+                  f"status={s}")
+
+        # --- Make a copy (v4.5.0) ---
+        s, dup = req("POST", f"/api/files/{fid}/duplicate", token=token)
+        dup_id = dup.get("file_id", "") if isinstance(dup, dict) else ""
+        check("duplicate creates a copy with a (copy) name",
+              s == 201 and dup_id and dup_id != fid
+              and dup.get("filename") == "secret-note (copy).txt"
+              and dup.get("label") == "test"
+              and dup.get("category") == "Test",
+              f"status={s} {dup}")
+        s, dl_dup, _ = download(token, dup_id, "FilePass123!")
+        check("copy downloads with the same file password",
+              s == 200 and dl_dup == ORIGINAL, f"status={s}")
+        s, dup2 = req("POST", f"/api/files/{fid}/duplicate", token=token)
+        dup2_id = dup2.get("file_id", "") if isinstance(dup2, dict) else ""
+        check("second copy is named (copy 2)",
+              s == 201
+              and dup2.get("filename") == "secret-note (copy 2).txt",
+              f"status={s} {dup2}")
+        s, _ = req("POST", f"/api/files/{fid}/duplicate", token=bob)
+        check("other user cannot duplicate file", s == 404,
+              f"status={s}")
+        s, _ = req("POST", "/api/files/does-not-exist/duplicate",
+                   token=token)
+        check("duplicate of a missing file rejected", s == 404,
+              f"status={s}")
+        # Clean up both copies so later checks (list count, storage
+        # usage) still see only secret-note.txt.
+        for _did in (dup_id, dup2_id):
+            s, _ = req("DELETE", f"/api/files/{_did}", token=token)
+            check(f"copy {_did[:8]} deleted", s == 200,
                   f"status={s}")
 
         # --- Versioning (Enhancement 5) ---
@@ -921,7 +958,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v4.4.0" in html,
+              and b"VAULT v4.5.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1518,7 +1555,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "4.4.0" in _p.stdout,
+              _p.returncode == 0 and "4.5.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1903,6 +1940,14 @@ def main():
           and "downloadSelectedBtn" in _bundle_text
           and "Download selected (.zip)" in _bundle_text,
           "zip button in bulk row, posts file_ids + password, names skipped files")
+
+    # --- v4.5.0 — make a copy ---
+    check("Make a copy (v4.5.0)",
+          "doDuplicate" in _files_text
+          and "Make a copy" in _files_text
+          and "/duplicate" in _files_text
+          and "Make a copy" in _bundle_text,
+          "make-a-copy button missing from All files")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {

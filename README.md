@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (denied 2026-12-09, not live): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) was denied by is-a.dev ("Not Related to Software Development") and has been re-filed as PR [#65054](https://github.com/is-a-dev/register/pull/65054) with the live Render site as the preview. It will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v4.4.0** · MIT License
+**Version: v4.5.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v4.4.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v4.5.0-brightgreen)](README.md)
 
 ---
 
@@ -117,6 +117,7 @@ In an era where data breaches are common, FileVault gives you:
 - 🔍 **Search by name, label, category or notes** — filter your files in All files instantly; the list shows how many files matched, and says so plainly when nothing matches (v3.2.0)
 - 🗑️ **Bulk delete** — tick one or more files in All files (or Select all shown) and delete them all with a single confirm; any file that fails to delete is reported and stays listed (v4.2.0)
 - ✏️ **Edit file details** — change a file's label, category or notes after upload, right from its row in All files (Edit details → Save details); only the fields you change are updated, and the change is written to the audit trail (v4.3.0)
+- 📄 **Make a copy** — one click copies a file (every version) to a new file named `name (copy).ext`; the encrypted blobs are copied as-is, so the copy opens with the same file password and browser-encrypted files stay browser-encrypted (v4.5.0)
 - 📦 **Download selected as one ZIP** — tick files in All files and download them all as a single `vault-files.zip`; one file password is applied to every selected file, and any file that will not decrypt with it (or is browser-encrypted) is skipped and named instead of failing the whole download (v4.4.0)
 - 🗂️ **Filter by category** — a Category dropdown in All files lists the categories on your files, so you can narrow the list to one kind of file; it works together with search and sort, and the match count updates to match (v3.3.0)
 - ↕️ **Sort your files** — All files can be sorted by newest, oldest, name A–Z / Z–A, or largest / smallest (v3.1.0)
@@ -874,6 +875,12 @@ Content-Type: application/json
 will not decrypt (or are browser-encrypted) are skipped and named
 in the X-Zip-Skipped response header.
 
+POST /api/files/{file_id}/duplicate
+→ a copy of the file (every version) named "name (copy).ext"
+  ("(copy 2)", "(copy 3)"... if taken); the encrypted blobs are
+  copied as-is, so it opens with the same file password. Share
+  links are not copied. Another user's file returns 404.
+
 DELETE /api/files/{file_id}
 
 GET  /api/files/{file_id}/versions
@@ -946,7 +953,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v4.4.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v4.5.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -1036,6 +1043,24 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v4.5.0 (make a copy of a file)
+
+- **Make a copy** — every file row in All files now has a "Make a
+  copy" button. It sends `POST /api/files/{file_id}/duplicate`,
+  which copies the encrypted blob of every version under a new
+  file id, so the copy opens with the same file password as the
+  original (browser-encrypted files stay browser-encrypted) and
+  no password is needed to make it. The copy is named
+  `name (copy).ext` — `(copy 2)`, `(copy 3)`... if that name is
+  taken — and keeps the original's label, category, notes and
+  current version; share links are not copied. The action is
+  written to the audit log, pushed to other open tabs over the
+  live-sync WebSocket, and another user's file returns 404 like
+  every other file endpoint. Implemented in
+  `backend/app/routes/files.py` (new duplicate endpoint) and
+  `frontend/src/files.jsx` (Make a copy button). 216 checks
+  total in `tests/run_tests.py`.
 
 ### v4.4.0 (download selected as one ZIP)
 

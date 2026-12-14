@@ -425,6 +425,79 @@ async def download_zip(body: DownloadZipRequest,
                     headers=headers)
 
 
+@router.post("/{file_id}/duplicate", status_code=status.HTTP_201_CREATED)
+async def duplicate_file(file_id: str,
+                         current: dict = Depends(get_current_user),
+                         db: Session = Depends(get_db)):
+    """Make a copy of a file (v4.5.0).
+
+    The encrypted blobs of every version are copied as-is under a
+    new file id, so the copy opens with the SAME file password as
+    the original (browser-encrypted files stay browser-encrypted)
+    and no password is needed to make the copy. The copy is named
+    "name (copy).ext" — "(copy 2)", "(copy 3)"... if that name is
+    taken — and keeps the original's label, category, notes,
+    content type and current version. Share links are NOT copied.
+    Owner only: another user's file looks like it does not exist.
+    """
+    meta = storage.get_metadata(file_id, db)
+    if meta is None or meta.get("owner") != current["username"]:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="File not found.")
+    versions = storage.list_versions(file_id, db)
+    blobs = []
+    for v in versions:
+        blob = blobstore.get_blob(f"{file_id}_v{v['version']}.enc")
+        if blob is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Encrypted file is missing.")
+        blobs.append((v, blob))
+    if not blobs:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="Encrypted file is missing.")
+    base, dot, ext = meta["filename"].rpartition(".")
+    if not dot:
+        base, ext = meta["filename"], ""
+    def _copy_name(n):
+        suffix = " (copy)" if n == 1 else f" (copy {n})"
+        return f"{base}{suffix}.{ext}" if ext else f"{base}{suffix}"
+    n = 1
+    while storage.find_by_filename(current["username"],
+                                   _copy_name(n), db) is not None:
+        n += 1
+    new_id = storage.new_file_id()
+    for v, blob in blobs:
+        blobstore.put_blob(f"{new_id}_v{v['version']}.enc", blob)
+    storage.save_metadata({
+        "file_id": new_id,
+        "owner": current["username"],
+        "filename": _copy_name(n),
+        "size": meta["size"],
+        "content_type": meta.get("content_type")
+        or "application/octet-stream",
+        "label": meta.get("label") or "",
+        "category": meta.get("category") or "",
+        "notes": meta.get("notes") or "",
+        "client_encrypted": bool(meta.get("client_encrypted")),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }, db)
+    for v, _blob in blobs:
+        storage.add_version(new_id, v["version"],
+                            f"{new_id}_v{v['version']}.enc",
+                            v["size"], db)
+    f = db.get(storage.File, new_id)
+    f.current_version = meta["current_version"]
+    db.commit()
+    storage.audit("duplicate", current["username"], new_id,
+                  _copy_name(n), db=db)
+    await manager.broadcast(current["username"], {
+        "action": "duplicate", "file_id": new_id,
+        "filename": _copy_name(n),
+    })
+    return storage.get_metadata(new_id, db)
+
+
 @router.delete("/{file_id}")
 async def delete_file(file_id: str,
                       current: dict = Depends(get_current_user),

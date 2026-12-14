@@ -1,4 +1,4 @@
-/* VAULT React app v4.3.0 — file list item + multi-file upload.
+/* VAULT React app v4.5.0 — file list item + multi-file upload.
    One file row: name, meta, Download (asks the file password
    inline), Versions (inline list, download or restore any
    version), Share (inline form, password link), Edit details
@@ -135,6 +135,18 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
     }
   }
 
+  /* v4.5.0 — make a copy: the server copies the encrypted
+     blobs, so the copy opens with the same file password. */
+  async function doDuplicate() {
+    setVerError("");
+    try {
+      await api(`/api/files/${f.file_id}/duplicate`, { method: "POST" });
+      onChanged();
+    } catch (e) {
+      setVerError(e.message);
+    }
+  }
+
   async function doDelete() {
     if (!window.confirm("Securely delete " + f.filename + " (all versions)?")) return;
     try {
@@ -186,6 +198,7 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
       <button type="button" className="ghost" onClick={() => toggle("versions")}>Versions</button>
       <button type="button" className="ghost" onClick={() => toggle("share")}>Share</button>
       <button type="button" className="ghost" onClick={() => toggle("edit")}>Edit details</button>
+      <button type="button" className="ghost" onClick={doDuplicate}>Make a copy</button>
       <button type="button" className="danger" onClick={doDelete}>Delete</button>
 
       {open === "download" && (
