@@ -1,4 +1,4 @@
-/* VAULT React app v4.5.0 — dashboard shell: slim top bar with a
+/* VAULT React app v4.6.0 — dashboard shell: slim top bar with a
    Menu button, one panel at a time (upload / recent / all files /
    settings), live sync over WebSocket. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -143,6 +143,28 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
       if (skipped) {
         setBulkError("Skipped (wrong password or browser-encrypted): " + skipped);
       }
+    } catch (e) {
+      setBulkError(e.message);
+    }
+  }
+  /* v4.6.0 — export the file list as CSV: metadata only (no
+     contents, no passwords), a safe inventory to keep outside
+     the vault. The server escapes formula-like cells. */
+  async function exportCsv() {
+    setBulkError("");
+    try {
+      const res = await authedFetch("/api/files/export.csv");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || ("Export failed: " + res.status));
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "vault-files.csv";
+      a.click();
+      URL.revokeObjectURL(url);
     } catch (e) {
       setBulkError(e.message);
     }
@@ -324,6 +346,9 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
                   />
                   Select all {sorted.length} shown
                 </label>
+                <button id="exportCsvBtn" type="button" className="ghost" onClick={exportCsv}>
+                  Export list (.csv)
+                </button>
                 {selected.length > 0 && (
                   <>
                     <button id="downloadSelectedBtn" type="button" onClick={downloadSelected}>

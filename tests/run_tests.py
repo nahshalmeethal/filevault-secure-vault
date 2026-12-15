@@ -1,4 +1,4 @@
-"""VAULT v4.5.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v4.6.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -83,11 +83,17 @@ checks, in order:
       "name (copy).ext"; the copy downloads with the same file
       password, a second copy is "(copy 2)", other users get 404;
       Make a copy button in All files
+  24. v4.6.0 — export file list as CSV: GET /api/files/export.csv
+      returns one metadata row per file (no contents/passwords),
+      formula-like cells are escaped, other users see only their
+      own (empty) list, unauthenticated is rejected; Export list
+      button in All files
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
 """
 import asyncio
+import csv
 import io
 import json
 import os
@@ -655,8 +661,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v4.5.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "4.5.0"
+        check("health v4.6.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "4.6.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -818,6 +824,47 @@ def main():
             check(f"copy {_did[:8]} deleted", s == 200,
                   f"status={s}")
 
+        # --- Export file list as CSV (v4.6.0) ---
+        # Give the file a formula-like label first: the export must
+        # escape it so a spreadsheet cannot run it as a formula.
+        s, _ = req("PATCH", f"/api/files/{fid}",
+                   {"label": "=2+2"}, token=token)
+        s, exp_headers, exp_raw = raw_req(
+            "GET", "/api/files/export.csv", token=token)
+        exp_rows = list(csv.reader(io.StringIO(
+            exp_raw.decode("utf-8")))) if s == 200 else []
+        check("export.csv returns header + one row for the file",
+              s == 200
+              and exp_headers.get("content-type", "").startswith(
+                  "text/csv")
+              and "vault-files.csv" in exp_headers.get(
+                  "content-disposition", "")
+              and len(exp_rows) == 2
+              and exp_rows[0][:3] == ["filename", "label", "category"]
+              and exp_rows[1][0] == "secret-note.txt"
+              and exp_rows[1][2] == "Test"
+              and exp_rows[1][3] == str(len(ORIGINAL)),
+              f"status={s} rows={exp_rows}")
+        check("export.csv escapes formula-like cells, leaks no content",
+              len(exp_rows) == 2 and exp_rows[1][1] == "'=2+2"
+              and b"eagle flies" not in exp_raw
+              and b"FilePass123" not in exp_raw,
+              f"label={exp_rows[1][1] if len(exp_rows) == 2 else None}")
+        s, _, bob_raw = raw_req("GET", "/api/files/export.csv",
+                                token=bob)
+        bob_rows = list(csv.reader(io.StringIO(
+            bob_raw.decode("utf-8")))) if s == 200 else []
+        check("other user's export.csv has only the header",
+              s == 200 and len(bob_rows) == 1
+              and b"secret-note" not in bob_raw,
+              f"status={s} rows={bob_rows}")
+        s, _, _ = raw_req("GET", "/api/files/export.csv")
+        check("unauthenticated export.csv rejected", s == 401,
+              f"status={s}")
+        # Restore the label later checks expect.
+        s, _ = req("PATCH", f"/api/files/{fid}",
+                   {"label": "test"}, token=token)
+
         # --- Versioning (Enhancement 5) ---
         s, up2 = multipart_upload(token, V2_CONTENT, "secret-note.txt",
                                   "FilePass123!")
@@ -958,7 +1005,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v4.5.0" in html,
+              and b"VAULT v4.6.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1555,7 +1602,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "4.5.0" in _p.stdout,
+              _p.returncode == 0 and "4.6.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1948,6 +1995,16 @@ def main():
           and "/duplicate" in _files_text
           and "Make a copy" in _bundle_text,
           "make-a-copy button missing from All files")
+
+    # --- v4.6.0 — export file list as CSV ---
+    check("Export list as CSV (v4.6.0)",
+          'id="exportCsvBtn"' in _dash_text
+          and "exportCsv" in _dash_text
+          and "Export list (.csv)" in _dash_text
+          and "/api/files/export.csv" in _dash_text
+          and "vault-files.csv" in _dash_text
+          and "Export list (.csv)" in _bundle_text,
+          "export-csv button missing from All files")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {

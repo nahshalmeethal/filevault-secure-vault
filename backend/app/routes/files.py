@@ -44,6 +44,7 @@ with 400 — the GCM tag does not verify.
 Delete: secure deletion — every version blob is overwritten with
 random bytes before removal, and the action is written to the audit log.
 """
+import csv
 import io
 import re
 import zipfile
@@ -247,6 +248,60 @@ def storage_usage(current: dict = Depends(get_current_user),
 def list_audit(current: dict = Depends(get_current_user),
                db: Session = Depends(get_db)):
     return storage.list_audit(current["username"], db)
+
+
+def _csv_safe(value) -> str:
+    """Neutralise spreadsheet formula injection in exported cells.
+
+    A label/notes value starting with =, +, - or @ would run as a
+    formula when the CSV is opened in Excel/Sheets, so prefix it
+    with an apostrophe (shown as plain text, not executed).
+    """
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@") else text
+
+
+@router.get("/export.csv")
+def export_files_csv(current: dict = Depends(get_current_user),
+                     db: Session = Depends(get_db)):
+    """Export the file list as CSV (v4.6.0).
+
+    One row per file owned by the logged-in user: filename, label,
+    category, size, content type, current version, version count,
+    browser-encrypted flag, created date and notes. Metadata only
+    — no file contents, no passwords, no share tokens — so it is
+    a safe inventory/backup record to keep outside the vault.
+    Cells that could be read as spreadsheet formulas are escaped.
+    The export is written to the audit log as "export_csv".
+    """
+    files = storage.list_metadata(current["username"], db)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["filename", "label", "category", "size_bytes",
+                     "content_type", "current_version",
+                     "version_count", "browser_encrypted",
+                     "created_at", "notes"])
+    for meta in files:
+        writer.writerow([
+            _csv_safe(meta.get("filename")),
+            _csv_safe(meta.get("label")),
+            _csv_safe(meta.get("category")),
+            meta.get("size") or 0,
+            _csv_safe(meta.get("content_type")),
+            meta.get("current_version") or 1,
+            len(storage.list_versions(meta["file_id"], db)),
+            "yes" if meta.get("client_encrypted") else "no",
+            meta.get("created_at") or "",
+            _csv_safe(meta.get("notes")),
+        ])
+    storage.audit("export_csv", current["username"], "",
+                  f"{len(files)} files", db=db)
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition":
+                 'attachment; filename="vault-files.csv"'},
+    )
 
 
 @router.get("/{file_id}")
