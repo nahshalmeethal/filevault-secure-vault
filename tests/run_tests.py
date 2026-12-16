@@ -1,4 +1,4 @@
-"""VAULT v4.6.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v4.7.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -88,6 +88,10 @@ checks, in order:
       formula-like cells are escaped, other users see only their
       own (empty) list, unauthenticated is rejected; Export list
       button in All files
+  25. v4.7.0 — rename a file: PATCH filename changes only the
+      stored name (download still works with the same password),
+      a name another of your files uses is 409, an empty name is
+      400, other users get 404; Filename field in Edit details
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -661,8 +665,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v4.6.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "4.6.0"
+        check("health v4.7.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "4.7.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -865,6 +869,39 @@ def main():
         s, _ = req("PATCH", f"/api/files/{fid}",
                    {"label": "test"}, token=token)
 
+        # --- Rename a file (v4.7.0) ---
+        s, renamed = req("PATCH", f"/api/files/{fid}",
+                         {"filename": "renamed-note.txt"}, token=token)
+        check("rename changes the stored filename only",
+              s == 200 and renamed.get("filename") == "renamed-note.txt"
+              and renamed.get("label") == "test",
+              f"status={s} {renamed}")
+        s, dl_renamed, _ = download(token, fid, "FilePass123!")
+        check("renamed file still downloads with the same password",
+              s == 200 and dl_renamed == ORIGINAL, f"status={s}")
+        s, up_other = multipart_upload(token, b"Other file.\n",
+                                       "other-note.txt", "FilePass123!")
+        other_id = up_other.get("file_id", "") if isinstance(up_other, dict) else ""
+        s, _ = req("PATCH", f"/api/files/{fid}",
+                   {"filename": "other-note.txt"}, token=token)
+        check("rename to a name another file uses is 409", s == 409,
+              f"status={s}")
+        s, _ = req("PATCH", f"/api/files/{fid}",
+                   {"filename": "   "}, token=token)
+        check("rename to an empty name is 400", s == 400, f"status={s}")
+        s, _ = req("PATCH", f"/api/files/{fid}",
+                   {"filename": "hacked.txt"}, token=bob)
+        check("other user cannot rename file", s == 404, f"status={s}")
+        s, _ = req("DELETE", f"/api/files/{other_id}", token=token)
+        check("rename clash test file deleted", s == 200, f"status={s}")
+        # Rename back so the versioning checks below (same-name
+        # upload) still target secret-note.txt.
+        s, back = req("PATCH", f"/api/files/{fid}",
+                      {"filename": "secret-note.txt"}, token=token)
+        check("rename back to the original name works",
+              s == 200 and back.get("filename") == "secret-note.txt",
+              f"status={s} {back}")
+
         # --- Versioning (Enhancement 5) ---
         s, up2 = multipart_upload(token, V2_CONTENT, "secret-note.txt",
                                   "FilePass123!")
@@ -1005,7 +1042,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v4.6.0" in html,
+              and b"VAULT v4.7.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1602,7 +1639,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "4.6.0" in _p.stdout,
+              _p.returncode == 0 and "4.7.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -2005,6 +2042,14 @@ def main():
           and "vault-files.csv" in _dash_text
           and "Export list (.csv)" in _bundle_text,
           "export-csv button missing from All files")
+
+    # --- v4.7.0 — rename a file ---
+    check("Rename a file (v4.7.0)",
+          "editFilename" in _files_text
+          and "Filename" in _files_text
+          and "filename: editFilename" in _files_text
+          and "Filename" in _bundle_text,
+          "rename field missing from Edit details")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {

@@ -1,8 +1,9 @@
-/* VAULT React app v4.5.0 — file list item + multi-file upload.
+/* VAULT React app v4.7.0 — file list item + multi-file upload.
    One file row: name, meta, Download (asks the file password
    inline), Versions (inline list, download or restore any
    version), Share (inline form, password link), Edit details
-   (v4.3.0: change label/category/notes after upload), Delete.
+   (v4.3.0: change label/category/notes after upload;
+   v4.7.0: rename the file too), Delete.
    v4.2.0:
    a row can also carry a selection checkbox (All files bulk
    delete) via the selectable / checked / onToggleSelect props.
@@ -64,6 +65,7 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
   const [shareLink, setShareLink] = useState("");
   const [shareError, setShareError] = useState("");
   // v4.3.0 — edit label/category/notes after upload.
+  const [editFilename, setEditFilename] = useState("");
   const [editLabel, setEditLabel] = useState("");
   const [editCategory, setEditCategory] = useState("");
   const [editNotes, setEditNotes] = useState("");
@@ -87,6 +89,7 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
     if (next !== "download") setDlError("");
     if (next === "edit") {
       // Prefill with the current details when the panel opens.
+      setEditFilename(f.filename || "");
       setEditLabel(f.label || "");
       setEditCategory(f.category || "");
       setEditNotes(f.notes || "");
@@ -101,6 +104,7 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          filename: editFilename,
           label: editLabel,
           category: editCategory,
           notes: editNotes,
@@ -241,6 +245,15 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
 
       {open === "edit" && (
         <div className="inlinebox">
+          <label>
+            Filename
+            <input
+              type="text"
+              placeholder="e.g. passport.pdf"
+              value={editFilename}
+              onChange={(e) => setEditFilename(e.target.value)}
+            />
+          </label>
           <label>
             Label
             <input

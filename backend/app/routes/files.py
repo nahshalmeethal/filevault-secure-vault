@@ -315,6 +315,7 @@ def get_file(file_id: str, current: dict = Depends(get_current_user),
 
 
 class UpdateDetailsRequest(BaseModel):
+    filename: str | None = None
     label: str | None = None
     category: str | None = None
     notes: str | None = None
@@ -326,11 +327,17 @@ async def update_file_details(
     current: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Edit a file's label, category and notes after upload (v4.3.0).
+    """Edit a file's name, label, category and notes (v4.3.0/v4.7.0).
 
     Only the fields actually sent are changed — the rest keep
-    their values. The filename, content and versions are never
-    touched here. Same length caps as upload (label 100,
+    their values. Renaming (v4.7.0) changes only the stored
+    filename: the encrypted blobs, versions and file password are
+    untouched, so the file still opens exactly as before. The new
+    name goes through the same sanitiser as an upload; an empty
+    name is rejected (400) and a name another of your files
+    already uses is rejected (409), because same-name uploads are
+    treated as new versions and two files sharing a name would
+    make that ambiguous. Same length caps as upload (label 100,
     category 50, notes 500); longer text is trimmed, not rejected.
     Owner only: another user's file looks like it does not exist.
     """
@@ -339,6 +346,22 @@ async def update_file_details(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="File not found.")
     f = db.get(storage.File, file_id)
+    renamed = False
+    if body.filename is not None:
+        new_name = _safe_filename(body.filename.strip())
+        if not body.filename.strip() or new_name == "file" and body.filename.strip(" .") == "":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Filename cannot be empty.")
+        if new_name != f.filename:
+            clash = storage.find_by_filename(
+                current["username"], new_name, db)
+            if clash is not None and clash.file_id != file_id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Another file already uses that name.")
+            f.filename = new_name[:255]
+            renamed = True
     if body.label is not None:
         f.label = body.label[:100]
     if body.category is not None:
@@ -346,11 +369,11 @@ async def update_file_details(
     if body.notes is not None:
         f.notes = body.notes[:500]
     db.commit()
-    storage.audit("details_update", current["username"], file_id,
-                  meta["filename"], db=db)
+    storage.audit("rename" if renamed else "details_update",
+                  current["username"], file_id, f.filename, db=db)
     await manager.broadcast(current["username"], {
-        "action": "details_update", "file_id": file_id,
-        "filename": meta["filename"],
+        "action": "rename" if renamed else "details_update",
+        "file_id": file_id, "filename": f.filename,
     })
     return storage.get_metadata(file_id, db)
 

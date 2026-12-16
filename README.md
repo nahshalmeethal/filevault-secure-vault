@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (denied 2026-12-09, not live): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) was denied by is-a.dev ("Not Related to Software Development") and has been re-filed as PR [#65054](https://github.com/is-a-dev/register/pull/65054) with the live Render site as the preview. It will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v4.6.0** · MIT License
+**Version: v4.7.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v4.6.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v4.7.0-brightgreen)](README.md)
 
 ---
 
@@ -117,6 +117,7 @@ In an era where data breaches are common, FileVault gives you:
 - 🔍 **Search by name, label, category or notes** — filter your files in All files instantly; the list shows how many files matched, and says so plainly when nothing matches (v3.2.0)
 - 🗑️ **Bulk delete** — tick one or more files in All files (or Select all shown) and delete them all with a single confirm; any file that fails to delete is reported and stays listed (v4.2.0)
 - ✏️ **Edit file details** — change a file's label, category or notes after upload, right from its row in All files (Edit details → Save details); only the fields you change are updated, and the change is written to the audit trail (v4.3.0)
+- ✏️ **Rename a file** — Edit details now has a Filename field too; renaming changes only the stored name (the encrypted file and its password stay the same), and a name another of your files already uses is refused so same-name versioning stays clear (v4.7.0)
 - 📋 **Export list (.csv)** — download a CSV inventory of your files (filename, label, category, size, versions, dates, notes) from All files; metadata only — no file contents, no passwords — and cells that look like spreadsheet formulas are escaped so they cannot run when opened (v4.6.0)
 - 📄 **Make a copy** — one click copies a file (every version) to a new file named `name (copy).ext`; the encrypted blobs are copied as-is, so the copy opens with the same file password and browser-encrypted files stay browser-encrypted (v4.5.0)
 - 📦 **Download selected as one ZIP** — tick files in All files and download them all as a single `vault-files.zip`; one file password is applied to every selected file, and any file that will not decrypt with it (or is browser-encrypted) is skipped and named instead of failing the whole download (v4.4.0)
@@ -861,8 +862,11 @@ GET /api/files/audit
 
 PATCH /api/files/{file_id}
 Content-Type: application/json
-{"label": "new label", "category": "Personal", "notes": "…"}
+{"filename": "new-name.txt", "label": "new label",
+ "category": "Personal", "notes": "…"}
 → only the fields sent are changed; returns the updated file.
+Renaming (v4.7.0) changes only the stored filename — an empty
+name is 400 and a name another of your files uses is 409.
 Another user's file (or a missing one) returns 404.
 
 POST /api/files/{file_id}/download
@@ -960,7 +964,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v4.6.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v4.7.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -1050,6 +1054,24 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v4.7.0 (rename a file)
+
+- **Rename a file** — the Edit details panel in All files now has
+  a Filename field above Label. Saving sends the new name in the
+  same `PATCH /api/files/{file_id}` request; only the stored
+  filename changes — the encrypted blobs, every version and the
+  file password are untouched, so the file opens exactly as
+  before. The new name goes through the same sanitiser as an
+  upload; an empty name is rejected (400) and a name another of
+  your files already uses is rejected (409), because same-name
+  uploads become new versions and two files sharing a name would
+  make that ambiguous. A rename is written to the audit log as
+  "rename", pushed to other open tabs over the live-sync
+  WebSocket, and another user's file returns 404. Implemented in
+  `backend/app/routes/files.py` (PATCH now accepts `filename`)
+  and `frontend/src/files.jsx` (Filename field in Edit details).
+  229 checks total in `tests/run_tests.py`.
 
 ### v4.6.0 (export file list as CSV)
 
