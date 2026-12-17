@@ -378,6 +378,37 @@ async def update_file_details(
     return storage.get_metadata(file_id, db)
 
 
+class PinRequest(BaseModel):
+    pinned: bool
+
+
+@router.post("/{file_id}/pin")
+async def pin_file(file_id: str, body: PinRequest,
+                   current: dict = Depends(get_current_user),
+                   db: Session = Depends(get_db)):
+    """Pin or unpin a file (v4.8.0).
+
+    Pinned files stay at the top of All files whatever sort is
+    chosen, so favourites are always one glance away. Pinning is
+    metadata only — blobs, versions and the file password are
+    untouched — and it is idempotent (pinning a pinned file is a
+    no-op success). Owner only: another user's file is 404.
+    """
+    meta = storage.get_metadata(file_id, db)
+    if meta is None or meta.get("owner") != current["username"]:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="File not found.")
+    storage.set_pinned(file_id, current["username"], body.pinned, db)
+    storage.audit("pin" if body.pinned else "unpin",
+                  current["username"], file_id, meta["filename"],
+                  db=db)
+    await manager.broadcast(current["username"], {
+        "action": "pin" if body.pinned else "unpin",
+        "file_id": file_id, "filename": meta["filename"],
+    })
+    return storage.get_metadata(file_id, db)
+
+
 @router.post("/{file_id}/download")
 async def download_file(
     file_id: str, body: DownloadRequest,

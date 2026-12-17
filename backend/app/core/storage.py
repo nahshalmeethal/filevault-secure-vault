@@ -17,13 +17,14 @@ from sqlalchemy.orm import Session
 
 from .config import FILES_DIR
 from .database import (
-    AuditLog, File, FileVersion, ShareLink, db_session, init_db,
+    AuditLog, File, FilePin, FileVersion, ShareLink, db_session,
+    init_db,
 )
 
 SAFE_META_FIELDS = (
     "file_id", "owner", "filename", "size", "content_type",
     "label", "category", "notes", "created_at", "current_version",
-    "client_encrypted",
+    "client_encrypted", "pinned",
 )
 
 
@@ -35,7 +36,7 @@ def new_share_token() -> str:
     return secrets.token_hex(16)
 
 
-def _meta_dict(f: File) -> dict:
+def _meta_dict(f: File, pinned: bool = False) -> dict:
     created = f.created_at
     return {
         "file_id": f.file_id,
@@ -49,6 +50,7 @@ def _meta_dict(f: File) -> dict:
         "created_at": created.isoformat() if created else None,
         "current_version": f.current_version,
         "client_encrypted": bool(f.client_encrypted),
+        "pinned": bool(pinned),
     }
 
 
@@ -89,7 +91,9 @@ def get_metadata(file_id: str, db: Session | None = None) -> dict | None:
         close = True
     try:
         f = db.get(File, file_id)
-        return _meta_dict(f) if f else None
+        if f is None:
+            return None
+        return _meta_dict(f, pinned=db.get(FilePin, file_id) is not None)
     finally:
         if close:
             db.close()
@@ -105,7 +109,12 @@ def list_metadata(owner: str, db: Session | None = None) -> list[dict]:
             db.query(File).filter(File.owner == owner)
             .order_by(File.created_at.desc()).all()
         )
-        return [_meta_dict(f) for f in rows]
+        pinned_ids = {
+            p.file_id for p in
+            db.query(FilePin).filter(FilePin.owner == owner).all()
+        }
+        return [_meta_dict(f, pinned=f.file_id in pinned_ids)
+                for f in rows]
     finally:
         if close:
             db.close()
@@ -157,16 +166,32 @@ def find_by_filename(owner: str, filename: str,
     )
 
 
+def set_pinned(file_id: str, owner: str, pinned: bool,
+               db: Session) -> bool:
+    """Pin/unpin a file (v4.8.0). Idempotent; returns pinned state."""
+    pin = db.get(FilePin, file_id)
+    if pinned and pin is None:
+        db.add(FilePin(file_id=file_id, owner=owner))
+        db.commit()
+    elif not pinned and pin is not None:
+        db.delete(pin)
+        db.commit()
+    return pinned
+
+
 def delete_metadata(file_id: str, db: Session | None = None) -> None:
     close = False
     if db is None:
         db = db_session()
         close = True
     try:
+        pin = db.get(FilePin, file_id)
+        if pin is not None:
+            db.delete(pin)
         f = db.get(File, file_id)
         if f is not None:
             db.delete(f)
-            db.commit()
+        db.commit()
     finally:
         if close:
             db.close()

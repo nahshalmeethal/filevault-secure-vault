@@ -1,4 +1,4 @@
-/* VAULT React app v4.7.0 — file list item + multi-file upload.
+/* VAULT React app v4.8.0 — file list item + multi-file upload.
    One file row: name, meta, Download (asks the file password
    inline), Versions (inline list, download or restore any
    version), Share (inline form, password link), Edit details
@@ -151,6 +151,22 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
     }
   }
 
+  /* v4.8.0 — pin/unpin: pinned files stay at the top of
+     All files whatever sort is chosen. */
+  async function doPin() {
+    setVerError("");
+    try {
+      await api(`/api/files/${f.file_id}/pin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pinned: !f.pinned }),
+      });
+      onChanged();
+    } catch (e) {
+      setVerError(e.message);
+    }
+  }
+
   async function doDelete() {
     if (!window.confirm("Securely delete " + f.filename + " (all versions)?")) return;
     try {
@@ -196,13 +212,14 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
       <span className="filethumb" aria-hidden="true">
         {String(f.filename || "?").charAt(0).toUpperCase()}
       </span>
-      <span className="name">{f.filename}</span>
+      <span className="name">{f.pinned ? "📌 " : ""}{f.filename}</span>
       <span className="meta">{meta}</span>
       <button type="button" onClick={() => toggle("download")}>Download</button>
       <button type="button" className="ghost" onClick={() => toggle("versions")}>Versions</button>
       <button type="button" className="ghost" onClick={() => toggle("share")}>Share</button>
       <button type="button" className="ghost" onClick={() => toggle("edit")}>Edit details</button>
       <button type="button" className="ghost" onClick={doDuplicate}>Make a copy</button>
+      <button type="button" className="ghost" onClick={doPin}>{f.pinned ? "Unpin" : "Pin"}</button>
       <button type="button" className="danger" onClick={doDelete}>Delete</button>
 
       {open === "download" && (

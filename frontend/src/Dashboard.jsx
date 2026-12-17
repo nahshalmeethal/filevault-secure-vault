@@ -1,4 +1,4 @@
-/* VAULT React app v4.7.0 — dashboard shell: slim top bar with a
+/* VAULT React app v4.8.0 — dashboard shell: slim top bar with a
    Menu button, one panel at a time (upload / recent / all files /
    settings), live sync over WebSocket. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -207,7 +207,10 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
     String(f.category || "").trim() === category);
   /* v3.1.0 — sort the All files list: newest / oldest / name /
      size, applied after the search filter. */
+  /* v4.8.0 — pinned files always stay on top, then the chosen
+     sort orders the rest (and the pinned group itself). */
   const sorted = [...byCategory].sort((a, b) => {
+    if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
     if (sort === "oldest")
       return String(a.created_at || "").localeCompare(String(b.created_at || ""));
     if (sort === "name")

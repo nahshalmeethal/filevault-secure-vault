@@ -1,4 +1,4 @@
-"""VAULT v4.7.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v4.8.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -92,6 +92,9 @@ checks, in order:
       stored name (download still works with the same password),
       a name another of your files uses is 409, an empty name is
       400, other users get 404; Filename field in Edit details
+  26. v4.8.0 — pin a file: POST /api/files/{id}/pin pins/unpins
+      (idempotent, pinned flag in list + detail, other users
+      404, unauthenticated 401); Pin/Unpin button, pinned first
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -665,8 +668,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v4.7.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "4.7.0"
+        check("health v4.8.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "4.8.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -902,6 +905,37 @@ def main():
               s == 200 and back.get("filename") == "secret-note.txt",
               f"status={s} {back}")
 
+        # --- Pin a file (v4.8.0) ---
+        s, pinned = req("POST", f"/api/files/{fid}/pin",
+                        {"pinned": True}, token=token)
+        check("pin marks the file pinned",
+              s == 200 and pinned.get("pinned") is True,
+              f"status={s} {pinned}")
+        s, pinned2 = req("POST", f"/api/files/{fid}/pin",
+                         {"pinned": True}, token=token)
+        check("pinning again is idempotent",
+              s == 200 and pinned2.get("pinned") is True,
+              f"status={s}")
+        s, files_pin = req("GET", "/api/files", token=token)
+        check("list shows the pinned flag",
+              s == 200 and any(f.get("pinned") for f in files_pin
+                               if f["file_id"] == fid),
+              str(files_pin))
+        s, _ = req("POST", f"/api/files/{fid}/pin",
+                   {"pinned": True}, token=bob)
+        check("other user cannot pin file", s == 404, f"status={s}")
+        s, _ = req("POST", f"/api/files/{fid}/pin", {"pinned": True})
+        check("unauthenticated pin rejected", s == 401,
+              f"status={s}")
+        s, unpinned = req("POST", f"/api/files/{fid}/pin",
+                          {"pinned": False}, token=token)
+        check("unpin clears the pinned flag",
+              s == 200 and unpinned.get("pinned") is False,
+              f"status={s} {unpinned}")
+        s, dl_pin, _ = download(token, fid, "FilePass123!")
+        check("pin/unpin leaves download working",
+              s == 200 and dl_pin == ORIGINAL, f"status={s}")
+
         # --- Versioning (Enhancement 5) ---
         s, up2 = multipart_upload(token, V2_CONTENT, "secret-note.txt",
                                   "FilePass123!")
@@ -1042,7 +1076,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v4.7.0" in html,
+              and b"VAULT v4.8.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1639,7 +1673,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "4.7.0" in _p.stdout,
+              _p.returncode == 0 and "4.8.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -1848,8 +1882,8 @@ def main():
     _schema_text = open(_schema, encoding="utf-8").read() if os.path.exists(_schema) else ""
     _tables = {"users", "files", "file_versions", "share_links",
                "audit_log", "appearance_settings", "user_avatars",
-               "webauthn_credentials"}
-    check("schema.sql exists with all 8 tables",
+               "webauthn_credentials", "file_pins"}
+    check("schema.sql exists with all 9 tables",
           all(f"CREATE TABLE IF NOT EXISTS {name}" in _schema_text
               for name in _tables),
           f"found={sorted(n for n in _tables if n in _schema_text)}")
@@ -1861,7 +1895,7 @@ def main():
             "SELECT name FROM sqlite_master WHERE type='table'")}
         _cols = {r[0] for r in _con.execute(
             "SELECT name FROM pragma_table_info('users')")}
-        check("schema.sql creates the same 8 tables in SQLite",
+        check("schema.sql creates the same 9 tables in SQLite",
               _db_tables == _tables,
               f"tables={sorted(_db_tables)}")
         check("schema.sql users table has the v2.3.0 columns",
@@ -1870,7 +1904,7 @@ def main():
               f"cols={sorted(_cols)}")
         _con.close()
     except Exception as e:  # noqa: BLE001 - report as a failed check
-        check("schema.sql creates the same 8 tables in SQLite",
+        check("schema.sql creates the same 9 tables in SQLite",
               False, str(e))
         check("schema.sql users table has the v2.3.0 columns",
               False, str(e))
@@ -2050,6 +2084,15 @@ def main():
           and "filename: editFilename" in _files_text
           and "Filename" in _bundle_text,
           "rename field missing from Edit details")
+
+    # --- v4.8.0 — pin a file ---
+    check("Pin a file (v4.8.0)",
+          "doPin" in _files_text
+          and "/pin" in _files_text
+          and "Unpin" in _files_text
+          and "a.pinned" in _dash_text
+          and "Unpin" in _bundle_text,
+          "pin button / pinned-first sort missing")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {

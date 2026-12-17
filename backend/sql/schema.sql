@@ -1,7 +1,7 @@
--- FileVault — database schema (v3.0.0)
+-- FileVault — database schema (v4.8.0)
 --
 -- This file mirrors backend/app/core/database.py exactly: the same
--- 8 tables, the same columns, types, primary keys, foreign keys
+-- 9 tables, the same columns, types, primary keys, foreign keys
 -- and NOT NULL constraints that SQLAlchemy's Base.metadata.create_all()
 -- creates on startup. It is for inspection and for setting up a
 -- database by hand (for example, a fresh SQLite file):
@@ -127,4 +127,13 @@ CREATE TABLE IF NOT EXISTS webauthn_credentials (
     created_at DATETIME NOT NULL,
     PRIMARY KEY (credential_id),
     FOREIGN KEY(username) REFERENCES users (username)
+);
+
+CREATE TABLE IF NOT EXISTS file_pins (
+    file_id VARCHAR(32) NOT NULL,
+    owner VARCHAR(64) NOT NULL,
+    pinned_at DATETIME NOT NULL,
+    PRIMARY KEY (file_id),
+    FOREIGN KEY(file_id) REFERENCES files (file_id),
+    FOREIGN KEY(owner) REFERENCES users (username)
 );

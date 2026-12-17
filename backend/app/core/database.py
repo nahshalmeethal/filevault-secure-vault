@@ -189,6 +189,21 @@ class WebAuthnCredential(Base):
     created_at = Column(DateTime, default=_now, nullable=False)
 
 
+class FilePin(Base):
+    """Pinned (favourite) files (v4.8.0) — one row per pinned file.
+
+    A separate table (not a column on files) so existing databases
+    gain it automatically via create_all — no migration needed.
+    Deleting a file deletes its pin row (routes/files.py).
+    """
+    __tablename__ = "file_pins"
+    file_id = Column(String(32), ForeignKey("files.file_id"),
+                     primary_key=True)
+    owner = Column(String(64), ForeignKey("users.username"),
+                   nullable=False)
+    pinned_at = Column(DateTime, default=_now, nullable=False)
+
+
 def init_db() -> None:
     """Create all tables if they do not exist yet."""
     STORAGE_DIR.mkdir(parents=True, exist_ok=True)
