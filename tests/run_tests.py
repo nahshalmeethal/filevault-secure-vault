@@ -1,4 +1,4 @@
-"""VAULT v4.8.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v4.9.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -95,6 +95,11 @@ checks, in order:
   26. v4.8.0 — pin a file: POST /api/files/{id}/pin pins/unpins
       (idempotent, pinned flag in list + detail, other users
       404, unauthenticated 401); Pin/Unpin button, pinned first
+  27. v4.9.0 — pin/unpin selected: POST /api/files/pin-many pins
+      or unpins every ticked file in one request (duplicates
+      counted once, empty selection 400, another user's file
+      404 with no partial update, unauthenticated 401);
+      Pin selected / Unpin selected buttons in All files
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -668,8 +673,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v4.8.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "4.8.0"
+        check("health v4.9.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "4.9.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -936,6 +941,57 @@ def main():
         check("pin/unpin leaves download working",
               s == 200 and dl_pin == ORIGINAL, f"status={s}")
 
+        # --- Pin/unpin selected (v4.9.0) ---
+        s, up_bulk = multipart_upload(token, b"Bulk pin file.\n",
+                                      "bulk-pin.txt", "FilePass123!")
+        bulk_id = up_bulk.get("file_id", "") if isinstance(up_bulk, dict) else ""
+        check("bulk-pin test file uploaded", s == 201 and bool(bulk_id),
+              f"status={s} {up_bulk}")
+        s, pin_many = req("POST", "/api/files/pin-many",
+                          {"file_ids": [fid, bulk_id, fid],
+                           "pinned": True}, token=token)
+        check("pin-many pins every selected file (duplicates once)",
+              s == 200 and pin_many.get("pinned") is True
+              and pin_many.get("updated") == 2,
+              f"status={s} {pin_many}")
+        s, files_bulk = req("GET", "/api/files", token=token)
+        check("list shows both files pinned after pin-many",
+              s == 200 and all(f.get("pinned") for f in files_bulk
+                               if f["file_id"] in (fid, bulk_id)),
+              str(files_bulk))
+        s, _ = req("POST", "/api/files/pin-many",
+                   {"file_ids": [], "pinned": True}, token=token)
+        check("pin-many with no selection is 400", s == 400,
+              f"status={s}")
+        s, _ = req("POST", "/api/files/pin-many",
+                   {"file_ids": [bulk_id, fid], "pinned": False},
+                   token=bob)
+        check("other user cannot pin-many alice's files", s == 404,
+              f"status={s}")
+        s, files_bulk = req("GET", "/api/files", token=token)
+        check("failed pin-many made no partial update",
+              s == 200 and all(f.get("pinned") for f in files_bulk
+                               if f["file_id"] in (fid, bulk_id)),
+              str(files_bulk))
+        s, _ = req("POST", "/api/files/pin-many",
+                   {"file_ids": [fid], "pinned": True})
+        check("unauthenticated pin-many rejected", s == 401,
+              f"status={s}")
+        s, unpin_many = req("POST", "/api/files/pin-many",
+                            {"file_ids": [fid, bulk_id],
+                             "pinned": False}, token=token)
+        check("unpin-many unpins every selected file",
+              s == 200 and unpin_many.get("pinned") is False
+              and unpin_many.get("updated") == 2,
+              f"status={s} {unpin_many}")
+        s, files_bulk = req("GET", "/api/files", token=token)
+        check("list shows both files unpinned after unpin-many",
+              s == 200 and not any(f.get("pinned") for f in files_bulk
+                                   if f["file_id"] in (fid, bulk_id)),
+              str(files_bulk))
+        s, _ = req("DELETE", f"/api/files/{bulk_id}", token=token)
+        check("bulk-pin test file deleted", s == 200, f"status={s}")
+
         # --- Versioning (Enhancement 5) ---
         s, up2 = multipart_upload(token, V2_CONTENT, "secret-note.txt",
                                   "FilePass123!")
@@ -1076,7 +1132,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v4.8.0" in html,
+              and b"VAULT v4.9.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1673,7 +1729,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "4.8.0" in _p.stdout,
+              _p.returncode == 0 and "4.9.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -2093,6 +2149,18 @@ def main():
           and "a.pinned" in _dash_text
           and "Unpin" in _bundle_text,
           "pin button / pinned-first sort missing")
+
+    # --- v4.9.0 — pin/unpin selected ---
+    check("Pin/unpin selected (v4.9.0)",
+          'id="pinSelectedBtn"' in _dash_text
+          and 'id="unpinSelectedBtn"' in _dash_text
+          and "pinSelected" in _dash_text
+          and "Pin selected" in _dash_text
+          and "Unpin selected" in _dash_text
+          and "/api/files/pin-many" in _dash_text
+          and "Pin selected" in _bundle_text
+          and "Unpin selected" in _bundle_text,
+          "bulk pin/unpin buttons missing from All files")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {

@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (denied 2026-12-09, not live): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) was denied by is-a.dev ("Not Related to Software Development") and has been re-filed as PR [#65054](https://github.com/is-a-dev/register/pull/65054) with the live Render site as the preview. It will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v4.8.0** · MIT License
+**Version: v4.9.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v4.8.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v4.9.0-brightgreen)](README.md)
 
 ---
 
@@ -118,6 +118,7 @@ In an era where data breaches are common, FileVault gives you:
 - 🗑️ **Bulk delete** — tick one or more files in All files (or Select all shown) and delete them all with a single confirm; any file that fails to delete is reported and stays listed (v4.2.0)
 - ✏️ **Edit file details** — change a file's label, category or notes after upload, right from its row in All files (Edit details → Save details); only the fields you change are updated, and the change is written to the audit trail (v4.3.0)
 - 📌 **Pin a file** — Pin any file and it stays at the top of All files whatever sort you choose; Unpin puts it back in normal order (v4.8.0)
+- 📌 **Pin/unpin selected** — tick files in All files and pin or unpin them all in one click with Pin selected / Unpin selected (v4.9.0)
 - ✏️ **Rename a file** — Edit details now has a Filename field too; renaming changes only the stored name (the encrypted file and its password stay the same), and a name another of your files already uses is refused so same-name versioning stays clear (v4.7.0)
 - 📋 **Export list (.csv)** — download a CSV inventory of your files (filename, label, category, size, versions, dates, notes) from All files; metadata only — no file contents, no passwords — and cells that look like spreadsheet formulas are escaped so they cannot run when opened (v4.6.0)
 - 📄 **Make a copy** — one click copies a file (every version) to a new file named `name (copy).ext`; the encrypted blobs are copied as-is, so the copy opens with the same file password and browser-encrypted files stay browser-encrypted (v4.5.0)
@@ -900,6 +901,14 @@ Content-Type: application/json
 of All files. Idempotent; another user's file returns 404.
 File metadata now carries a "pinned" flag.
 
+POST /api/files/pin-many
+Content-Type: application/json
+{"file_ids": ["<id>", "<id>"], "pinned": true}
+→ pins (or unpins, with false) every selected file in one
+request; duplicate ids are counted once, an empty selection
+is 400, and if any id is not your file the whole request is
+404 with no partial update. Returns the updated count.
+
 DELETE /api/files/{file_id}
 
 GET  /api/files/{file_id}/versions
@@ -972,7 +981,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v4.8.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v4.9.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -1062,6 +1071,21 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v4.9.0 (pin/unpin selected)
+
+- **Pin/unpin selected** — tick files in All files and use the
+  new Pin selected / Unpin selected buttons to pin or unpin
+  them all in one click, instead of one file at a time. New
+  `POST /api/files/pin-many` (`{"file_ids": [...],
+  "pinned": true|false}`) counts duplicate ids once, rejects
+  an empty selection (400), checks every id before changing
+  anything (another user's file is 404 with no partial
+  update), is idempotent, audit-logged once as
+  "pin_many"/"unpin_many" and pushed to other open tabs over
+  live sync. Implemented in `backend/app/routes/files.py` and
+  `frontend/src/Dashboard.jsx`. 248 checks total in
+  `tests/run_tests.py`.
 
 ### v4.8.0 (pin a file)
 

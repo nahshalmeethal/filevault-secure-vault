@@ -409,6 +409,49 @@ async def pin_file(file_id: str, body: PinRequest,
     return storage.get_metadata(file_id, db)
 
 
+class PinManyRequest(BaseModel):
+    file_ids: list[str]
+    pinned: bool
+
+
+@router.post("/pin-many")
+async def pin_many_files(body: PinManyRequest,
+                         current: dict = Depends(get_current_user),
+                         db: Session = Depends(get_db)):
+    """Pin or unpin several files at once (v4.9.0).
+
+    The bulk companion to pinning one file: tick files in All
+    files, then Pin selected / Unpin selected. Duplicate ids are
+    counted once. Every id is checked before anything changes,
+    so if one id is not this user's file the whole request is
+    404 and no file is pinned or unpinned (no partial update).
+    Idempotent like the single-file pin, audit-logged once as
+    "pin_many" / "unpin_many" with the file count, and pushed to
+    other open tabs over live sync.
+    """
+    file_ids = list(dict.fromkeys(body.file_ids))
+    if not file_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Select at least one file.")
+    for file_id in file_ids:
+        meta = storage.get_metadata(file_id, db)
+        if meta is None or meta.get("owner") != current["username"]:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="File not found.")
+    for file_id in file_ids:
+        storage.set_pinned(file_id, current["username"],
+                           body.pinned, db)
+    storage.audit("pin_many" if body.pinned else "unpin_many",
+                  current["username"], "",
+                  f"{len(file_ids)} files", db=db)
+    await manager.broadcast(current["username"], {
+        "action": "pin_many" if body.pinned else "unpin_many",
+        "file_ids": file_ids,
+    })
+    return {"pinned": body.pinned, "updated": len(file_ids),
+            "file_ids": file_ids}
+
+
 @router.post("/{file_id}/download")
 async def download_file(
     file_id: str, body: DownloadRequest,

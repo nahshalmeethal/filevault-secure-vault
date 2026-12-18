@@ -1,4 +1,4 @@
-/* VAULT React app v4.8.0 — dashboard shell: slim top bar with a
+/* VAULT React app v4.9.0 — dashboard shell: slim top bar with a
    Menu button, one panel at a time (upload / recent / all files /
    settings), live sync over WebSocket. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -165,6 +165,23 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
       a.download = "vault-files.csv";
       a.click();
       URL.revokeObjectURL(url);
+    } catch (e) {
+      setBulkError(e.message);
+    }
+  }
+  /* v4.9.0 — pin/unpin selected: one request pins or unpins
+     every ticked file, so favourites can be set in bulk. The
+     selection is kept, so the action can be undone in place. */
+  async function pinSelected(pinned) {
+    if (!selected.length) return;
+    setBulkError("");
+    try {
+      await api("/api/files/pin-many", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file_ids: selected, pinned }),
+      });
+      refreshList();
     } catch (e) {
       setBulkError(e.message);
     }
@@ -354,6 +371,12 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
                 </button>
                 {selected.length > 0 && (
                   <>
+                    <button id="pinSelectedBtn" type="button" className="ghost" onClick={() => pinSelected(true)}>
+                      Pin selected ({selected.length})
+                    </button>
+                    <button id="unpinSelectedBtn" type="button" className="ghost" onClick={() => pinSelected(false)}>
+                      Unpin selected ({selected.length})
+                    </button>
                     <button id="downloadSelectedBtn" type="button" onClick={downloadSelected}>
                       Download selected (.zip) ({selected.length})
                     </button>
