@@ -1,4 +1,4 @@
--- FileVault — database schema (v4.9.0)
+-- FileVault — database schema (v4.10.0)
 --
 -- This file mirrors backend/app/core/database.py exactly: the same
 -- 9 tables, the same columns, types, primary keys, foreign keys

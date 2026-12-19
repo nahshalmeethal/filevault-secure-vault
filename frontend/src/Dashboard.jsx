@@ -1,4 +1,4 @@
-/* VAULT React app v4.9.0 — dashboard shell: slim top bar with a
+/* VAULT React app v4.10.0 — dashboard shell: slim top bar with a
    Menu button, one panel at a time (upload / recent / all files /
    settings), live sync over WebSocket. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -180,6 +180,26 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ file_ids: selected, pinned }),
+      });
+      refreshList();
+    } catch (e) {
+      setBulkError(e.message);
+    }
+  }
+  /* v4.10.0 — set category for selected: one request puts every
+     ticked file in the same category (empty clears it), so a
+     batch can be organised in one go. Selection is kept. */
+  async function setCategorySelected() {
+    if (!selected.length) return;
+    const category = window.prompt(
+      "Category for the selected files (leave empty to clear):");
+    if (category === null) return;
+    setBulkError("");
+    try {
+      await api("/api/files/category-many", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file_ids: selected, category }),
       });
       refreshList();
     } catch (e) {
@@ -376,6 +396,9 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
                     </button>
                     <button id="unpinSelectedBtn" type="button" className="ghost" onClick={() => pinSelected(false)}>
                       Unpin selected ({selected.length})
+                    </button>
+                    <button id="setCategorySelectedBtn" type="button" className="ghost" onClick={setCategorySelected}>
+                      Set category ({selected.length})
                     </button>
                     <button id="downloadSelectedBtn" type="button" onClick={downloadSelected}>
                       Download selected (.zip) ({selected.length})

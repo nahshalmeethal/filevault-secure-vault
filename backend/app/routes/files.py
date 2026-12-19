@@ -452,6 +452,51 @@ async def pin_many_files(body: PinManyRequest,
             "file_ids": file_ids}
 
 
+class CategoryManyRequest(BaseModel):
+    file_ids: list[str]
+    category: str
+
+
+@router.post("/category-many")
+async def set_category_many(body: CategoryManyRequest,
+                            current: dict = Depends(get_current_user),
+                            db: Session = Depends(get_db)):
+    """Set one category on several files at once (v4.10.0).
+
+    Tick files in All files, then Set category — every ticked
+    file gets the same category in one request, so a batch can
+    be organised without editing each file. An empty category
+    clears it. Same 50-char cap as upload/edit (longer text is
+    trimmed). Duplicate ids counted once; every id is checked
+    before anything changes, so another user's file is 404
+    with no partial update. Metadata only — blobs, versions
+    and file passwords are untouched. Audit-logged once as
+    "category_many", pushed over live sync.
+    """
+    file_ids = list(dict.fromkeys(body.file_ids))
+    if not file_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Select at least one file.")
+    for file_id in file_ids:
+        meta = storage.get_metadata(file_id, db)
+        if meta is None or meta.get("owner") != current["username"]:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="File not found.")
+    category = body.category.strip()[:50]
+    for file_id in file_ids:
+        db.get(storage.File, file_id).category = category
+    db.commit()
+    storage.audit("category_many", current["username"], "",
+                  f"{len(file_ids)} files -> {category or '(none)'}",
+                  db=db)
+    await manager.broadcast(current["username"], {
+        "action": "category_many", "file_ids": file_ids,
+        "category": category,
+    })
+    return {"category": category, "updated": len(file_ids),
+            "file_ids": file_ids}
+
+
 @router.post("/{file_id}/download")
 async def download_file(
     file_id: str, body: DownloadRequest,
