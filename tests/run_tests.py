@@ -1,4 +1,4 @@
-"""VAULT v4.11.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v5.0.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -111,6 +111,12 @@ checks, in order:
       duplicates counted once, empty selection 400, another
       user's file 404 with no partial copies, unauthenticated
       401); Make copies button in All files
+  30. v5.0.0 — major redesign: landing page presenting the
+      whole product, app shell (Home/Files/Upload/Shared/
+      Activity/Settings/About), unified selection toolbar,
+      file detail drawer, toasts + in-app dialogs (no browser
+      prompt/confirm), GET /api/files/shares for the Shared
+      view and a truly per-file share list
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -684,8 +690,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v4.11.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "4.11.0"
+        check("health v5.0.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "5.0.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -1176,6 +1182,22 @@ def main():
                         "expires_in_hours": 72}, token=token)
         share_token = share.get("token", "") if isinstance(share, dict) else ""
         check("share link created", s == 201 and bool(share_token), str(share))
+        # v5.0.0 — Shared view endpoint + per-file share list.
+        s, all_shares = req("GET", "/api/files/shares", token=token)
+        check("GET /api/files/shares lists own links with filename (v5.0.0)",
+              s == 200 and any(
+                  x.get("token") == share_token
+                  and x.get("filename") == "secret-note.txt"
+                  for x in all_shares), str(all_shares)[:200])
+        s, file_shares = req("GET", f"/api/files/{fid}/shares",
+                             token=token)
+        check("per-file share list only has that file's links (v5.0.0)",
+              s == 200 and file_shares
+              and all(x.get("file_id") == fid for x in file_shares),
+              str(file_shares)[:200])
+        s, _ = req("GET", "/api/files/shares")
+        check("GET /api/files/shares rejects unauthenticated (v5.0.0)",
+              s == 401, f"status={s}")
         s, info = req("GET", f"/s/{share_token}")
         check("public share info works (no login)",
               s == 200 and info.get("filename") == "secret-note.txt",
@@ -1250,7 +1272,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v4.11.0" in html,
+              and b"VAULT v5.0.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1269,17 +1291,17 @@ def main():
               and b"#5b8cff" not in _css
               and b"--control-h: 48px" in _css, f"status={s}")
 
-        check("frontend is multi-page: login / register / 2FA / "
-              "dashboard views, menu, numbered panels (in the bundle)",
+        check("frontend is multi-page: landing/login, register, "
+              "2FA, v5 app shell panels (in the bundle)",
               all(x in bundle for x in (
                   b"view-login", b"view-register",
                   b"view-twofa", b"view-dashboard",
                   b"menuBtn", b"menuDrop",
-                  b"panel-upload", b"panel-recent",
-                  b"panel-all", b"panel-settings",
-                  b"01 / Upload", b"02 / Recently added",
-                  b"03 / All files", b"04 / Settings")),
-              "some view/panel/menu id missing from the bundle")
+                  b"panel-home", b"panel-upload", b"panel-recent",
+                  b"panel-all", b"panel-shared", b"panel-activity",
+                  b"panel-settings", b"panel-about",
+                  b"Everything inside", b"How it works")),
+              "some view/panel id missing from the bundle")
         check("biometric unlock UI is in the bundle (login button + "
               "Settings register, hidden without WebAuthn support)",
               b"Unlock with fingerprint" in bundle
@@ -1847,7 +1869,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "4.11.0" in _p.stdout,
+              _p.returncode == 0 and "5.0.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -2181,7 +2203,7 @@ def main():
           "createRadialGradient" in _bundle_text
           and "CanvasTexture" in _bundle_text
           and "doorX:5.8" in _bundle_text
-          and "doorY:1.15" in _bundle_text
+          and "doorY:2.4" in _bundle_text
           and "toneMappingExposure=.95" in _bundle_text
           and "clock.reset" in _bundle_text
           and "clock.start" not in _bundle_text,
@@ -2297,6 +2319,28 @@ def main():
           and "/api/files/duplicate-many" in _dash_text
           and "Make copies" in _bundle_text,
           "make-copies button missing from All files")
+
+    # --- v5.0.0 — major redesign ---
+    _settings_text = open(os.path.join(_root, "frontend", "src",
+                                       "settings.jsx"),
+                          encoding="utf-8").read()
+    check("v5 redesign: landing, app shell, selection toolbar, "
+          "detail drawer, toasts/dialogs, no browser prompt/confirm",
+          "Everything inside" in _app_text
+          and "FEATURES" in _app_text
+          and "selectionbar" in _dash_text
+          and "bottomnav" in _dash_text
+          and "panel-shared" in _dash_text
+          and "panel-activity" in _dash_text
+          and "FileDetail" in _files_text
+          and "panel-about" in _bundle_text
+          and "selectionbar" in _css_text
+          and "drawer" in _css_text
+          and all("window.prompt" not in x and "window.confirm" not in x
+                  and "window.alert" not in x
+                  for x in (_app_text, _dash_text, _files_text,
+                            _settings_text)),
+          "v5 shell/landing/dialog pieces missing")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {

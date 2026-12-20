@@ -1,6 +1,8 @@
-/* VAULT React app v3.0.0 — Settings panel: profile photo, change
-   username / password, appearance customization, optional TOTP
-   2FA, browser biometric unlock (passkeys), recent activity. */
+/* VAULT React app v5.0.0 — Settings, grouped into Profile /
+   Security / Appearance cards: profile photo, username and
+   password change, optional TOTP 2FA, fingerprint / Face ID
+   passkeys, appearance customization. Recent activity moved
+   to its own Activity view in v5. Dialogs are in-app. */
 import React, { useEffect, useRef, useState } from "react";
 import { api, authedFetch, setSession } from "./api";
 import { ACCENTS, DEFAULT_APPEARANCE, PasswordChecklist } from "./util";
@@ -10,7 +12,7 @@ import {
   webauthnSupported,
 } from "./webauthn";
 
-export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl, onAvatarChanged, onClose }) {
+export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl, onAvatarChanged, onClose, notify, confirmAction, promptAction }) {
   const [displayName, setDisplayName] = useState(username);
   const [avatarMsg, setAvatarMsg] = useState("PNG, JPEG, GIF or WebP, max 2 MB.");
   const [newUsername, setNewUsername] = useState("");
@@ -25,7 +27,6 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
   const [twoFaEnableCode, setTwoFaEnableCode] = useState("");
   const [twoFaSetupError, setTwoFaSetupError] = useState("");
   const [twoFaBackup, setTwoFaBackup] = useState("");
-  const [audit, setAudit] = useState([]);
   const [passkeys, setPasskeys] = useState([]);
   const [passkeySupported, setPasskeySupported] = useState(false);
   const [passkeyMsg, setPasskeyMsg] = useState("");
@@ -42,12 +43,6 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
     }
   }
 
-  async function refreshAudit() {
-    try {
-      setAudit(await api("/api/files/audit"));
-    } catch { /* audit is a bonus, ignore failures */ }
-  }
-
   async function refreshPasskeys() {
     try {
       setPasskeys(await api("/api/auth/webauthn/credentials"));
@@ -58,7 +53,6 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
 
   useEffect(() => {
     refresh2faStatus();
-    refreshAudit();
     refreshPasskeys();
     let cancelled = false;
     platformAuthenticatorAvailable().then((ok) => {
@@ -98,11 +92,13 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
       setUsernameMsg("Enter a new username and your password.");
       return;
     }
-    if (!window.confirm("Your old username will become free — anyone can "
-        + "take it after this. Change your username to "
-        + newUsername.trim() + "?")) {
-      return;
-    }
+    const ok = await confirmAction({
+      title: "Change username?",
+      body: "Your old username will become free — anyone can take it "
+        + "after this. Change your username to " + newUsername.trim() + "?",
+      confirmLabel: "Change username",
+    });
+    if (!ok) return;
     try {
       const res = await api("/api/auth/change-username", {
         method: "POST",
@@ -142,12 +138,12 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
     }
   }
 
-  async function saveAppearance() {
+  async function saveAppearance(value) {
     try {
       const saved = await api("/api/settings/appearance", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(appearance),
+        body: JSON.stringify(value || appearance),
       });
       applyAppearance(saved);
       setCustomMsg("Saved.");
@@ -181,13 +177,21 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
   }
 
   async function disable2fa() {
-    const password = window.prompt(
-      "Your account password to turn off 2FA (leave blank to use an authenticator code instead):");
+    const password = await promptAction({
+      title: "Turn off 2FA",
+      body: "Enter your account password, or leave it empty to use an authenticator code instead.",
+      input: { label: "Account password", type: "password", allowEmpty: true },
+      confirmLabel: "Continue",
+    });
     if (password === null) return;
     try {
-      const body = password
-        ? { password }
-        : { code: window.prompt("Authenticator code to turn off 2FA:") || "" };
+      const code = password ? "" : await promptAction({
+        title: "Turn off 2FA",
+        input: { label: "Authenticator code", placeholder: "123456" },
+        confirmLabel: "Turn off 2FA",
+      });
+      if (!password && !code) return;
+      const body = password ? { password } : { code };
       await api("/api/auth/2fa/disable", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -195,7 +199,7 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
       });
       refresh2faStatus();
     } catch (e) {
-      window.alert(e.message);
+      notify(e.message, "error");
     }
   }
 
@@ -217,7 +221,13 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
   }
 
   async function removePasskey(credentialId) {
-    if (!window.confirm("Remove this passkey? Password login still works.")) return;
+    const ok = await confirmAction({
+      title: "Remove this passkey?",
+      body: "Password login still works.",
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api("/api/auth/webauthn/credentials/"
         + encodeURIComponent(credentialId), { method: "DELETE" });
@@ -231,14 +241,16 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
     <div id="panel-settings" className="panel">
       <div className="panelhead">
         <div>
-          <p className="num">04 / Settings</p>
+          <p className="num">Settings</p>
           <h2>Yours.</h2>
+          <p className="muted lede">Profile, security and appearance — grouped, saved to your account.</p>
         </div>
         <button id="closeSettingsBtn" type="button" className="ghost" onClick={onClose}>Back</button>
       </div>
       <p className="muted" id="whoami">Signed in as {displayName}</p>
 
-      <h3>Account</h3>
+      <section className="settingscard" aria-label="Profile">
+      <h3>Profile</h3>
       <div className="account">
         {avatarUrl && (
           <img id="avatarBig" className="avatar big" alt="Profile photo" src={avatarUrl} />
@@ -260,7 +272,7 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
         </div>
       </div>
 
-      <h3>Change username</h3>
+      <h4>Change username</h4>
       <p className="muted">Your username can be changed. Your old
       username becomes free — anyone can take it, including you
       if you change back.</p>
@@ -290,7 +302,10 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
         Change username
       </button>
 
-      <h3>Change password</h3>
+      <h4>Change password</h4>
+      </section>
+
+      <section className="settingscard" aria-label="Appearance">
       <label>
         Current password
         <input
@@ -317,7 +332,7 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
         Change password
       </button>
 
-      <h3>Customize</h3>
+      <h3>Appearance</h3>
       <label>
         Theme
         <select
@@ -392,7 +407,7 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
           className="ghost"
           onClick={async () => {
             applyAppearance({ ...DEFAULT_APPEARANCE });
-            await saveAppearance();
+            await saveAppearance({ ...DEFAULT_APPEARANCE });
             setCustomMsg("Reset to the default VAULT look.");
           }}
         >
@@ -400,7 +415,11 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
         </button>
       </div>
 
-      <h3>Two-factor authentication</h3>
+      </section>
+
+      <section className="settingscard" aria-label="Security">
+      <h3>Security</h3>
+      <h4>Two-factor authentication</h4>
       <p className="muted" id="twoFaStatus">{twoFaStatus}</p>
       <div className="row">
         <button id="twoFaSetupBtn" type="button" className="ghost" onClick={setup2fa}>
@@ -433,7 +452,7 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
         </div>
       )}
 
-      <h3>Fingerprint / Face ID</h3>
+      <h4>Fingerprint / Face ID</h4>
       <p className="muted">
         Unlock with your fingerprint or Face ID instead of typing your
         password. Your password still works, and so does 2FA if it is on.
@@ -473,15 +492,7 @@ export function SettingsPanel({ username, appearance, applyAppearance, avatarUrl
         </div>
       )}
 
-      <h3>Recent activity</h3>
-      <ul id="auditList" className="filelist">
-        {audit.slice(0, 10).map((r, i) => (
-          <li key={i}>
-            {String(r.timestamp || "").slice(0, 19).replace("T", " ")} · {r.action}{r.detail ? " — " + r.detail : ""}
-          </li>
-        ))}
-        {!audit.length && <li className="muted">No activity yet.</li>}
-      </ul>
+      </section>
     </div>
   );
 }

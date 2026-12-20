@@ -204,8 +204,9 @@ export class CinematicScene {
     return points;
   }
 
-  /* hero: door smaller and floated HIGH behind the auth card,
-     so it crowns the panel instead of sitting inside it.
+  /* v5 hero: the landing page has copy left + sign-in right,
+     so the door is smaller and floated high-right, crowning
+     the page without crossing the hero text or the form.
      ambient: door small, dim and tucked at the far right edge,
      well clear of the centred dashboard column — it must never
      cross a form or a file row again. */
@@ -216,7 +217,7 @@ export class CinematicScene {
       camZ: 8.2, spin: 0.02, particleOpacity: 0.3,
       tiltX: 0.1, tiltY: -0.12,
     } : {
-      doorScale: 0.82, doorX: 0, doorY: 1.15, doorZ: 0,
+      doorScale: 0.5, doorX: 3.4, doorY: 2.4, doorZ: -1.5,
       camZ: 8.0, spin: 0.05, particleOpacity: 0.65,
       tiltX: 0.14, tiltY: -0.18,
     };

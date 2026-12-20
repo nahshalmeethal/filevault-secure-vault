@@ -304,6 +304,17 @@ def export_files_csv(current: dict = Depends(get_current_user),
     )
 
 
+@router.get("/shares")
+def list_all_shares(current: dict = Depends(get_current_user),
+                    db: Session = Depends(get_db)):
+    """Every share link the user owns (v5.0.0 Shared view).
+
+    Declared before /{file_id} so "shares" is never read as a
+    file id. Owner-scoped; includes each file's filename.
+    """
+    return storage.list_shares(current["username"], db)
+
+
 @router.get("/{file_id}")
 def get_file(file_id: str, current: dict = Depends(get_current_user),
              db: Session = Depends(get_db)):
@@ -931,7 +942,8 @@ def list_file_shares(file_id: str,
     if meta is None or meta.get("owner") != current["username"]:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="File not found.")
-    return storage.list_shares(current["username"], db)
+    return storage.list_shares(current["username"], db,
+                               file_id=file_id)
 
 
 @router.delete("/{file_id}/shares/{token}")

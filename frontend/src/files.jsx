@@ -1,19 +1,16 @@
-/* VAULT React app v4.11.0 — file list item + multi-file upload.
-   One file row: name, meta, Download (asks the file password
-   inline), Versions (inline list, download or restore any
-   version), Share (inline form, password link), Edit details
-   (v4.3.0: change label/category/notes after upload;
-   v4.7.0: rename the file too), Delete.
-   v4.2.0:
-   a row can also carry a selection checkbox (All files bulk
-   delete) via the selectable / checked / onToggleSelect props.
-   Upload: pick many files or drop many at once, one "Upload all"
-   sends them in a single request to /api/files/upload-many, each
-   file reports done/failed on its own. */
-import React, { useRef, useState } from "react";
+/* VAULT React app v5.0.0 — file card, unified file detail
+   drawer, multi-file upload.
+   v5 combines what used to be seven row buttons + four inline
+   boxes into one card (tap to open) and one detail drawer with
+   Download / Edit details / Versions / Share in one place.
+   Every v4 action is preserved: download (file password),
+   rename + label/category/notes, versions download/restore,
+   share-link create/list/revoke, make a copy, pin/unpin,
+   secure delete, selection checkbox for bulk actions. */
+import React, { useEffect, useRef, useState } from "react";
 import { api, authedFetch } from "./api";
 import { decryptInBrowser, encryptInBrowser } from "./crypto";
-import { formatBytes } from "./util";
+import { Icon, fileKind, fmtDate, formatBytes } from "./util";
 
 export function fmtSize(n) {
   return formatBytes(n);
@@ -54,51 +51,106 @@ async function downloadBlob(f, version, password) {
   triggerBrowserDownload(blob, f.filename);
 }
 
-export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) {
-  const [open, setOpen] = useState(null); // 'download' | 'versions' | 'share' | 'edit'
+/* --- One file card (grid + list share this) --- */
+export function FileItem({ f, selectable, checked, onToggleSelect, onOpen, view }) {
+  return (
+    <li className={"filecard" + (checked ? " selected" : "") + (view === "list" ? " listrow" : "")}>
+      {selectable && (
+        <input
+          type="checkbox"
+          className="rowcheck"
+          aria-label={"Select " + f.filename}
+          checked={!!checked}
+          onChange={() => onToggleSelect && onToggleSelect(f.file_id)}
+          onClick={(e) => e.stopPropagation()}
+        />
+      )}
+      <button type="button" className="filemain" onClick={() => onOpen && onOpen(f)}
+        aria-label={"Open " + f.filename}>
+        <span className="filethumb" aria-hidden="true">{fileKind(f.filename)}</span>
+        <span className="filetext">
+          <span className="name">
+            {f.pinned && <span className="pinmark" title="Pinned"><Icon name="pin" size={13} /></span>}
+            {f.filename}
+          </span>
+          <span className="meta">
+            {formatBytes(f.size)}
+            {f.category ? " · " + f.category : ""}
+            {f.label ? " · " + f.label : ""}
+            {" · v" + f.current_version + " · " + fmtDate(f.created_at)}
+            {f.client_encrypted ? " · browser-encrypted" : ""}
+          </span>
+        </span>
+        <span className="filechev" aria-hidden="true">›</span>
+      </button>
+    </li>
+  );
+}
+
+/* --- Unified file detail drawer --- */
+export function FileDetail({ f, onClose, onChanged, notify, confirmAction, promptAction }) {
+  const [tab, setTab] = useState("details");
   const [dlPassword, setDlPassword] = useState("");
-  const [dlError, setDlError] = useState("");
+  const [busy, setBusy] = useState("");
   const [versions, setVersions] = useState(null);
-  const [verError, setVerError] = useState("");
+  const [shares, setShares] = useState(null);
   const [shareFilePassword, setShareFilePassword] = useState("");
   const [sharePassword, setSharePassword] = useState("");
+  const [shareHours, setShareHours] = useState("72");
   const [shareLink, setShareLink] = useState("");
-  const [shareError, setShareError] = useState("");
-  // v4.3.0 — edit label/category/notes after upload.
-  const [editFilename, setEditFilename] = useState("");
-  const [editLabel, setEditLabel] = useState("");
-  const [editCategory, setEditCategory] = useState("");
-  const [editNotes, setEditNotes] = useState("");
-  const [editError, setEditError] = useState("");
+  const [editFilename, setEditFilename] = useState(f.filename || "");
+  const [editLabel, setEditLabel] = useState(f.label || "");
+  const [editCategory, setEditCategory] = useState(f.category || "");
+  const [editNotes, setEditNotes] = useState(f.notes || "");
+
+  useEffect(() => {
+    setEditFilename(f.filename || "");
+    setEditLabel(f.label || "");
+    setEditCategory(f.category || "");
+    setEditNotes(f.notes || "");
+  }, [f.file_id, f.filename, f.label, f.category, f.notes]);
+
+  useEffect(() => {
+    function onKey(e) { if (e.key === "Escape") onClose(); }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   async function loadVersions() {
-    setVerError("");
-    try {
-      const list = await api(`/api/files/${f.file_id}/versions`);
-      setVersions(list);
-    } catch (e) {
-      setVerError(e.message);
-    }
+    try { setVersions(await api(`/api/files/${f.file_id}/versions`)); }
+    catch (e) { notify(e.message, "error"); }
   }
+  async function loadShares() {
+    try { setShares(await api(`/api/files/${f.file_id}/shares`)); }
+    catch (e) { notify(e.message, "error"); }
+  }
+  useEffect(() => {
+    if (tab === "versions" && versions === null) loadVersions();
+    if (tab === "share" && shares === null) loadShares();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
 
-  function toggle(panel) {
-    const next = open === panel ? null : panel;
-    setOpen(next);
-    if (next === "versions") loadVersions();
-    if (next !== "share") { setShareLink(""); setShareError(""); }
-    if (next !== "download") setDlError("");
-    if (next === "edit") {
-      // Prefill with the current details when the panel opens.
-      setEditFilename(f.filename || "");
-      setEditLabel(f.label || "");
-      setEditCategory(f.category || "");
-      setEditNotes(f.notes || "");
-      setEditError("");
+  async function doDownload(version) {
+    let pw = dlPassword;
+    if (!pw) {
+      pw = await promptAction({
+        title: "Download " + f.filename,
+        body: "Enter the file password to decrypt and download.",
+        input: { label: "File password", type: "password" },
+        confirmLabel: "Download",
+      });
+      if (!pw) return;
     }
+    setBusy("download");
+    try {
+      await downloadBlob(f, version, pw);
+      notify("Downloading " + f.filename);
+    } catch (e) { notify(e.message, "error"); }
+    setBusy("");
   }
 
   async function doSaveDetails() {
-    setEditError("");
+    setBusy("save");
     try {
       await api(`/api/files/${f.file_id}`, {
         method: "PATCH",
@@ -110,76 +162,71 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
           notes: editNotes,
         }),
       });
-      setOpen(null);
+      notify("Details saved");
       onChanged();
-    } catch (e) {
-      setEditError(e.message);
-    }
-  }
-
-  async function doDownload(version) {
-    setDlError("");
-    try {
-      await downloadBlob(f, version, dlPassword);
-      setOpen(null);
-      setDlPassword("");
-    } catch (e) {
-      setDlError(e.message);
-    }
+    } catch (e) { notify(e.message, "error"); }
+    setBusy("");
   }
 
   async function doRestore(version) {
+    const ok = await confirmAction({
+      title: "Restore version " + version + "?",
+      body: "Version " + version + " becomes the current version. Nothing is deleted.",
+      confirmLabel: "Restore",
+    });
+    if (!ok) return;
     try {
       await api(`/api/files/${f.file_id}/versions/${version}/restore`,
                 { method: "POST" });
+      notify("Restored version " + version);
+      setVersions(null);
       onChanged();
-      loadVersions();
-    } catch (e) {
-      setVerError(e.message);
-    }
+    } catch (e) { notify(e.message, "error"); }
   }
 
-  /* v4.5.0 — make a copy: the server copies the encrypted
-     blobs, so the copy opens with the same file password. */
+  /* Make a copy: the server copies the encrypted blobs, so the
+     copy opens with the same file password. */
   async function doDuplicate() {
-    setVerError("");
+    setBusy("copy");
     try {
       await api(`/api/files/${f.file_id}/duplicate`, { method: "POST" });
+      notify("Copy made");
       onChanged();
-    } catch (e) {
-      setVerError(e.message);
-    }
+    } catch (e) { notify(e.message, "error"); }
+    setBusy("");
   }
 
-  /* v4.8.0 — pin/unpin: pinned files stay at the top of
-     All files whatever sort is chosen. */
+  /* Pin/unpin: pinned files stay at the top of All files. */
   async function doPin() {
-    setVerError("");
     try {
       await api(`/api/files/${f.file_id}/pin`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pinned: !f.pinned }),
       });
+      notify(f.pinned ? "Unpinned" : "Pinned to top");
       onChanged();
-    } catch (e) {
-      setVerError(e.message);
-    }
+    } catch (e) { notify(e.message, "error"); }
   }
 
   async function doDelete() {
-    if (!window.confirm("Securely delete " + f.filename + " (all versions)?")) return;
+    const ok = await confirmAction({
+      title: "Delete " + f.filename + "?",
+      body: "All versions and share links are securely deleted. This cannot be undone.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api("/api/files/" + f.file_id, { method: "DELETE" });
+      notify("Deleted " + f.filename);
+      onClose();
       onChanged();
-    } catch (e) {
-      setVerError(e.message);
-    }
+    } catch (e) { notify(e.message, "error"); }
   }
 
   async function doShare() {
-    setShareError("");
-    setShareLink("");
+    setBusy("share");
     try {
       const out = await api(`/api/files/${f.file_id}/share`, {
         method: "POST",
@@ -187,157 +234,214 @@ export function FileItem({ f, onChanged, selectable, checked, onToggleSelect }) 
         body: JSON.stringify({
           password: sharePassword,
           file_password: shareFilePassword,
-          expires_in_hours: 72,
+          expires_in_hours: Number(shareHours) || 72,
         }),
       });
       setShareLink(window.location.origin + out.url);
-    } catch (e) {
-      setShareError(e.message);
+      setShares(null);
+      notify("Share link created");
+    } catch (e) { notify(e.message, "error"); }
+    setBusy("");
+  }
+
+  async function revokeShare(token) {
+    const ok = await confirmAction({
+      title: "Revoke this share link?",
+      body: "Anyone with the link loses access immediately.",
+      confirmLabel: "Revoke",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api(`/api/files/${f.file_id}/shares/${encodeURIComponent(token)}`,
+                { method: "DELETE" });
+      notify("Share link revoked");
+      setShares(null);
+      loadShares();
+    } catch (e) { notify(e.message, "error"); }
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      notify("Link copied");
+    } catch {
+      notify("Copy failed — select the link and copy it manually.", "error");
     }
   }
 
-  const meta = `${formatBytes(f.size)} · ${f.category || "—"} · ${f.label || ""} · v${f.current_version} · ${String(f.created_at || "").slice(0, 10)}${f.client_encrypted ? " · browser-encrypted" : ""}`;
-
   return (
-    <li>
-      {selectable && (
-        <input
-          type="checkbox"
-          className="rowcheck"
-          aria-label={"Select " + f.filename}
-          checked={!!checked}
-          onChange={() => onToggleSelect && onToggleSelect(f.file_id)}
-        />
-      )}
-      <span className="filethumb" aria-hidden="true">
-        {String(f.filename || "?").charAt(0).toUpperCase()}
-      </span>
-      <span className="name">{f.pinned ? "📌 " : ""}{f.filename}</span>
-      <span className="meta">{meta}</span>
-      <button type="button" onClick={() => toggle("download")}>Download</button>
-      <button type="button" className="ghost" onClick={() => toggle("versions")}>Versions</button>
-      <button type="button" className="ghost" onClick={() => toggle("share")}>Share</button>
-      <button type="button" className="ghost" onClick={() => toggle("edit")}>Edit details</button>
-      <button type="button" className="ghost" onClick={doDuplicate}>Make a copy</button>
-      <button type="button" className="ghost" onClick={doPin}>{f.pinned ? "Unpin" : "Pin"}</button>
-      <button type="button" className="danger" onClick={doDelete}>Delete</button>
-
-      {open === "download" && (
-        <div className="inlinebox">
-          <label>
-            File password
-            <input
-              type="password"
-              placeholder="File password"
-              value={dlPassword}
-              onChange={(e) => setDlPassword(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") doDownload(); }}
-            />
-          </label>
-          {dlError && <p className="error">{dlError}</p>}
-          <button type="button" onClick={() => doDownload()}>Download now</button>
+    <div className="scrim drawer-scrim" onClick={onClose}>
+      <aside className="drawer" role="dialog" aria-modal="true"
+        aria-label={f.filename} onClick={(e) => e.stopPropagation()}>
+        <div className="drawerhead">
+          <span className="filethumb big" aria-hidden="true">{fileKind(f.filename)}</span>
+          <div className="drawertitle">
+            <h3>{f.filename}</h3>
+            <p className="meta">
+              {formatBytes(f.size)} · version {f.current_version} · {fmtDate(f.created_at)}
+              {f.client_encrypted ? " · browser-encrypted" : " · server-encrypted"}
+              {f.pinned ? " · pinned" : ""}
+            </p>
+          </div>
+          <button type="button" className="iconbtn" aria-label="Close"
+            onClick={onClose}><Icon name="x" /></button>
         </div>
-      )}
 
-      {open === "versions" && (
-        <div className="inlinebox">
-          {verError && <p className="error">{verError}</p>}
-          {versions === null && <p className="muted">Loading versions…</p>}
-          {versions && versions.length === 0 && <p className="muted">No versions.</p>}
-          {versions && versions.map((v) => (
-            <div key={v.version} className="versionrow">
-              <span>v{v.version} — {formatBytes(v.size)} — {String(v.created_at || "").slice(0, 10)}</span>
-              <button type="button" className="ghost" onClick={() => {
-                const pw = dlPassword || window.prompt("File password for " + f.filename + ":");
-                if (pw !== null) downloadBlob(f, v.version, pw).catch((e) => setVerError(e.message));
-              }}>Download</button>
-              {v.version !== f.current_version && (
-                <button type="button" className="ghost" onClick={() => doRestore(v.version)}>Restore</button>
-              )}
-              {v.version === f.current_version && <span className="muted">current</span>}
-            </div>
+        <div className="draweractions">
+          <button type="button" onClick={() => doDownload()} disabled={busy === "download"}>
+            <Icon name="download" size={17} /> Download
+          </button>
+          <button type="button" className="ghost" onClick={doPin}>
+            <Icon name="pin" size={17} /> {f.pinned ? "Unpin" : "Pin"}
+          </button>
+          <button type="button" className="ghost" onClick={doDuplicate} disabled={busy === "copy"}>
+            <Icon name="copy" size={17} /> Make a copy
+          </button>
+        </div>
+        <label className="dlpw">
+          File password (for download)
+          <input type="password" placeholder="File password" autoComplete="off"
+            value={dlPassword} onChange={(e) => setDlPassword(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") doDownload(); }} />
+        </label>
+
+        <div className="tabs" role="tablist" aria-label="File sections">
+          {[["details", "Edit details"], ["versions", "Versions"], ["share", "Share"]].map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id}
+              className={"tab" + (tab === id ? " active" : "")}
+              onClick={() => setTab(id)}>{label}</button>
           ))}
         </div>
-      )}
 
-      {open === "edit" && (
-        <div className="inlinebox">
-          <label>
-            Filename
-            <input
-              type="text"
-              placeholder="e.g. passport.pdf"
-              value={editFilename}
-              onChange={(e) => setEditFilename(e.target.value)}
-            />
-          </label>
-          <label>
-            Label
-            <input
-              type="text"
-              placeholder="e.g. Passport scan"
-              value={editLabel}
-              onChange={(e) => setEditLabel(e.target.value)}
-            />
-          </label>
-          <label>
-            Category
-            <input
-              type="text"
-              placeholder="e.g. Personal"
-              value={editCategory}
-              onChange={(e) => setEditCategory(e.target.value)}
-            />
-          </label>
-          <label>
-            Notes
-            <input
-              type="text"
-              placeholder="Optional"
-              value={editNotes}
-              onChange={(e) => setEditNotes(e.target.value)}
-            />
-          </label>
-          {editError && <p className="error">{editError}</p>}
-          <button type="button" onClick={doSaveDetails}>Save details</button>
-        </div>
-      )}
+        {tab === "details" && (
+          <div className="tabbody">
+            <label>
+              Filename
+              <input type="text" placeholder="e.g. passport.pdf"
+                value={editFilename}
+                onChange={(e) => setEditFilename(e.target.value)} />
+            </label>
+            <label>
+              Label
+              <input type="text" placeholder="e.g. Passport scan"
+                value={editLabel}
+                onChange={(e) => setEditLabel(e.target.value)} />
+            </label>
+            <label>
+              Category
+              <input type="text" placeholder="e.g. Personal"
+                value={editCategory}
+                onChange={(e) => setEditCategory(e.target.value)} />
+            </label>
+            <label>
+              Notes
+              <input type="text" placeholder="Optional"
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)} />
+            </label>
+            <button type="button" onClick={doSaveDetails} disabled={busy === "save"}>
+              Save details
+            </button>
+            <div className="dangerzone">
+              <p className="muted">Securely delete this file and every version.</p>
+              <button type="button" className="dangerbtn" onClick={doDelete}>
+                <Icon name="trash" size={16} /> Delete file
+              </button>
+            </div>
+          </div>
+        )}
 
-      {open === "share" && (
-        <div className="inlinebox">
-          <label>
-            File password (to create the share)
-            <input
-              type="password"
-              placeholder="File password"
-              value={shareFilePassword}
-              onChange={(e) => setShareFilePassword(e.target.value)}
-            />
-          </label>
-          <label>
-            Share password (at least 8 characters)
-            <input
-              type="password"
-              placeholder="Share password"
-              value={sharePassword}
-              onChange={(e) => setSharePassword(e.target.value)}
-            />
-          </label>
-          {shareError && <p className="error">{shareError}</p>}
-          {shareLink && (
-            <p className="muted">Share link (expires in 72 hours):<br />
-              <code>{shareLink}</code>
+        {tab === "versions" && (
+          <div className="tabbody">
+            {versions === null && <p className="muted">Loading versions…</p>}
+            {versions && versions.length === 0 && <p className="muted">No versions.</p>}
+            {versions && versions.map((v) => (
+              <div key={v.version} className="versionrow">
+                <span>
+                  <strong>v{v.version}</strong> · {formatBytes(v.size)} · {fmtDate(v.created_at)}
+                  {v.version === f.current_version && <span className="pill">current</span>}
+                </span>
+                <button type="button" className="ghost small"
+                  onClick={() => doDownload(v.version)}>Download</button>
+                {v.version !== f.current_version && (
+                  <button type="button" className="ghost small"
+                    onClick={() => doRestore(v.version)}>Restore</button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "share" && (
+          <div className="tabbody">
+            <p className="muted">
+              Create a password-protected link. The receiver needs no
+              account — just the link and the share password.
             </p>
-          )}
-          <button type="button" onClick={doShare}>Create share link</button>
-        </div>
-      )}
-    </li>
+            <label>
+              File password (to create the share)
+              <input type="password" placeholder="File password" autoComplete="off"
+                value={shareFilePassword}
+                onChange={(e) => setShareFilePassword(e.target.value)} />
+            </label>
+            <label>
+              Share password (at least 8 characters)
+              <input type="password" placeholder="Share password" autoComplete="off"
+                value={sharePassword}
+                onChange={(e) => setSharePassword(e.target.value)} />
+            </label>
+            <label>
+              Expires after
+              <select value={shareHours} onChange={(e) => setShareHours(e.target.value)}>
+                <option value="24">24 hours</option>
+                <option value="72">3 days</option>
+                <option value="168">7 days</option>
+                <option value="720">30 days</option>
+              </select>
+            </label>
+            <button type="button" onClick={doShare} disabled={busy === "share"}>
+              Create share link
+            </button>
+            {shareLink && (
+              <div className="sharelinkbox">
+                <code>{shareLink}</code>
+                <button type="button" className="ghost small"
+                  onClick={() => copyText(shareLink)}>Copy link</button>
+              </div>
+            )}
+            <h4>Existing links for this file</h4>
+            {shares === null && <p className="muted">Loading…</p>}
+            {shares && shares.length === 0 && (
+              <p className="muted">No share links yet.</p>)}
+            {shares && shares.map((s) => (
+              <div key={s.token} className="versionrow">
+                <span>
+                  {s.is_active ? "Active" : "Revoked"} · {s.download_count} download
+                  {s.download_count === 1 ? "" : "s"}
+                  {s.expires_at ? " · expires " + fmtDate(s.expires_at) : ""}
+                </span>
+                {s.is_active && (
+                  <>
+                    <button type="button" className="ghost small"
+                      onClick={() => copyText(window.location.origin + s.url)}>
+                      Copy
+                    </button>
+                    <button type="button" className="danger small"
+                      onClick={() => revokeShare(s.token)}>Revoke</button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </aside>
+    </div>
   );
 }
 
 /* --- Multi-file upload queue --- */
-export function UploadPanel({ appearance, onUploaded }) {
+export function UploadPanel({ appearance, onUploaded, notify, goFiles }) {
   const [queue, setQueue] = useState([]);
   const [filePassword, setFilePassword] = useState("");
   const [clientEncrypt, setClientEncrypt] = useState(true);
@@ -346,11 +450,12 @@ export function UploadPanel({ appearance, onUploaded }) {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const [dragOver, setDragOver] = useState(false);
+  const [busy, setBusy] = useState(false);
   const fileInput = useRef(null);
 
   function addToQueue(files) {
     const items = Array.from(files).map((file) => ({ file, status: "queued" }));
-    setQueue((q) => [...q, ...items]);
+    if (items.length) setQueue((q) => [...q, ...items]);
   }
 
   async function uploadAll() {
@@ -360,6 +465,7 @@ export function UploadPanel({ appearance, onUploaded }) {
       setError("File password must be at least 8 characters.");
       return;
     }
+    setBusy(true);
     setQueue((q) => q.map((item) => ({ ...item, status: "uploading…" })));
     try {
       const fd = new FormData();
@@ -396,23 +502,42 @@ export function UploadPanel({ appearance, onUploaded }) {
       if (fileInput.current) fileInput.current.value = "";
       if (out.failed) {
         setError(out.failed + " file(s) failed — they are still queued, fix and retry.");
+        notify(out.failed + " upload(s) failed", "error");
+      } else {
+        notify(out.uploaded + " file" + (out.uploaded === 1 ? "" : "s")
+          + " encrypted and stored");
       }
       onUploaded();
     } catch (e) {
       setQueue((q) => q.map((item) => ({ ...item, status: "failed: " + e.message })));
       setError(e.message);
     }
+    setBusy(false);
   }
+
+  const totalBytes = queue.reduce((sum, i) => sum + i.file.size, 0);
 
   return (
     <div id="panel-upload" className="panel">
-      <p className="num">01 / Upload</p>
-      <h2>Your files, armored.</h2>
-      <p id="welcomeMsg" className="muted">{appearance.welcome_message}</p>
+      <div className="panelhead">
+        <div>
+          <p className="num">Upload</p>
+          <h2>Your files, armored.</h2>
+          <p id="welcomeMsg" className="muted">{appearance.welcome_message}</p>
+        </div>
+      </div>
       <div
         id="dropzone"
         className={dragOver ? "dropzone over" : "dropzone"}
+        role="button" tabIndex={0}
+        aria-label="Add files to upload"
         onClick={() => fileInput.current && fileInput.current.click()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            if (fileInput.current) fileInput.current.click();
+          }
+        }}
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => {
@@ -421,7 +546,8 @@ export function UploadPanel({ appearance, onUploaded }) {
           if (e.dataTransfer.files.length) addToQueue(e.dataTransfer.files);
         }}
       >
-        Drag files here, or click to add
+        <strong>Drag files here, or tap to add</strong>
+        <span>Any type · up to 1 GB each · unlimited count</span>
         <input
           id="fileInput"
           ref={fileInput}
@@ -430,39 +556,61 @@ export function UploadPanel({ appearance, onUploaded }) {
           onChange={(e) => { addToQueue(e.target.files); e.target.value = ""; }}
         />
       </div>
-      <ul id="queueList" className="filelist">
-        {queue.map((item, i) => (
-          <li key={item.file.name + i}>
-            <span className="filethumb" aria-hidden="true">
-              {String(item.file.name || "?").charAt(0).toUpperCase()}
-            </span>
-            <span className="name">{item.file.name}</span>
-            <span className="meta">
-              {fmtSize(item.file.size)} · {item.file.type || "unknown type"} · {item.status}
-            </span>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setQueue((q) => q.filter((_, j) => j !== i))}
-            >
-              Remove
-            </button>
-          </li>
-        ))}
-        {!queue.length && (
-          <li className="muted">No files queued — pick or drop some above.</li>
-        )}
-      </ul>
-      <label>
-        File password
-        <input
-          id="filePassword"
-          type="password"
-          placeholder="At least 8 characters"
-          value={filePassword}
-          onChange={(e) => setFilePassword(e.target.value)}
-        />
-      </label>
+      {queue.length > 0 && (
+        <>
+          <p className="muted">
+            {queue.length} file{queue.length === 1 ? "" : "s"} queued · {fmtSize(totalBytes)}
+          </p>
+          <ul id="queueList" className="filelist grid">
+            {queue.map((item, i) => (
+              <li key={item.file.name + i} className="filecard listrow">
+                <span className="filethumb" aria-hidden="true">{fileKind(item.file.name)}</span>
+                <span className="filetext">
+                  <span className="name">{item.file.name}</span>
+                  <span className="meta">
+                    {fmtSize(item.file.size)} · {item.file.type || "unknown type"} · {item.status}
+                  </span>
+                </span>
+                <button
+                  type="button" className="ghost small"
+                  onClick={() => setQueue((q) => q.filter((_, j) => j !== i))}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="formgrid">
+        <label>
+          File password
+          <input
+            id="filePassword"
+            type="password"
+            placeholder="At least 8 characters"
+            autoComplete="off"
+            value={filePassword}
+            onChange={(e) => setFilePassword(e.target.value)}
+          />
+          <span className="hint">One password for this batch. You need it to download — it is never stored.</span>
+        </label>
+        <label>
+          Label
+          <input id="label" placeholder="e.g. Passport scan"
+            value={label} onChange={(e) => setLabel(e.target.value)} />
+        </label>
+        <label>
+          Category
+          <input id="category" placeholder="e.g. Personal"
+            value={category} onChange={(e) => setCategory(e.target.value)} />
+        </label>
+        <label>
+          Notes
+          <input id="notes" placeholder="Optional"
+            value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </label>
+      </div>
       <label className="checkline">
         <input
           id="clientEncrypt"
@@ -471,37 +619,22 @@ export function UploadPanel({ appearance, onUploaded }) {
           checked={clientEncrypt}
           onChange={(e) => setClientEncrypt(e.target.checked)}
         />
-        Encrypt in my browser first
+        <span>
+          Encrypt in my browser first
+          <span className="hint">Recommended — the server only ever stores ciphertext.</span>
+        </span>
       </label>
-      <label>
-        Label
-        <input
-          id="label"
-          placeholder="e.g. Passport scan"
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-        />
-      </label>
-      <label>
-        Category
-        <input
-          id="category"
-          placeholder="e.g. Personal"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-        />
-      </label>
-      <label>
-        Notes
-        <input
-          id="notes"
-          placeholder="Optional"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </label>
-      <p id="uploadError" className="error">{error}</p>
-      <button id="uploadBtn" type="button" onClick={uploadAll}>Upload all</button>
+      {error && <p id="uploadError" className="error" role="alert">{error}</p>}
+      <div className="actionrow">
+        <button id="uploadBtn" type="button" onClick={uploadAll} disabled={busy}>
+          {busy ? "Encrypting & uploading…" : "Upload all"}
+        </button>
+        {goFiles && (
+          <button type="button" className="ghost" onClick={goFiles}>
+            View my files
+          </button>
+        )}
+      </div>
     </div>
   );
 }

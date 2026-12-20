@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (denied 2026-12-09, not live): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) was denied by is-a.dev ("Not Related to Software Development") and has been re-filed as PR [#65054](https://github.com/is-a-dev/register/pull/65054) with the live Render site as the preview. It will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v4.11.0** · MIT License
+**Version: v5.0.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v4.11.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v5.0.0-brightgreen)](README.md)
 
 ---
 
@@ -95,7 +95,7 @@ In an era where data breaches are common, FileVault gives you:
 - 👆 **Fingerprint / Face ID unlock (WebAuthn passkeys)** — register a passkey in Settings → Security, then unlock from the login page instead of typing your password. Password login always works, and the option hides itself on devices/browsers without biometric support. Works alongside 2FA (passkey first, then the TOTP code). Only the public key is stored — no biometric data ever leaves your device
 - 🛡️ **Tamper Detection** — integrity check on every download
 - 🗑️ **Secure Deletion** — files are overwritten with random bytes first
-- 📝 **Audit Logging** — a full trail in the database, viewable in Settings → Recent activity (last 10) and via `GET /api/files/audit` (last 100)
+- 📝 **Audit Logging** — a full trail in the database, viewable in the Activity view (filterable) and via `GET /api/files/audit` (last 100)
 
 ### Sharing & Versions
 
@@ -107,9 +107,14 @@ In an era where data breaches are common, FileVault gives you:
 
 ### User Experience
 
-- 🎬 **3D cinematic design** — a rotating gold vault door and drifting gold dust play behind the whole site (Three.js, bundled into the app — no CDN), full hero mode on the login pages, calm ambient mode inside the dashboard; glass panels, a gold-shimmer VAULT title, mouse parallax, and a cinematic vignette. If a browser has no WebGL, the site falls back to a gold gradient and works exactly the same (v4.0.0)
-- 🖥️ **React frontend** — the site is a React app (built to a static bundle served by the same backend, no separate server); it opens on a plain login page (username, password, nothing else); register is its own page; the dashboard has numbered sections (01 Upload, 02 Recently added, 03 All files, 04 Settings). Big bold type, lots of empty space, one accent, dark by default
-- ☰ **Menu** — one button in the top corner opens Customize, Recently added files, All files, Upload, Settings and Log out; the main screen stays clean
+- 🚀 **v5.0.0 — everything combined** — a landing page that presents the whole product (features, security, how it works) beside sign-in, and one cohesive app shell: **Home / Files / Upload / Shared / Activity / Settings / About** (sidebar on desktop, bottom tab bar on mobile). Home shows vault stats, storage by category, pinned and recent files
+- 🧰 **One selection toolbar** — tick files in Files and every bulk action lives in one floating bar: Pin selected, Unpin selected, Set category, Make copies, Download selected (.zip), Delete selected, Clear selection (Export list (.csv) is in the Files header)
+- 🗂️ **One file detail drawer** — tap any file card for Download, Pin/Unpin, Make a copy, Edit details (rename/label/category/notes), Versions (download/restore) and Share (create/list/revoke links) in one place, with grid/list view toggle in Files
+- 🔗 **Shared view** — every share link you own in one list (file, downloads, expiry), copy or revoke in one click, backed by `GET /api/files/shares`
+- 📜 **Activity view** — the full audit log, filterable, newest first
+- ✨ **Toasts + in-app dialogs** — no browser prompt/confirm popups anywhere; confirmations and password entry happen in styled VAULT dialogs, results arrive as toasts
+- 🎬 **3D cinematic design** — a rotating gold vault door and drifting gold dust play behind the whole site (Three.js, bundled — no CDN), reframed in v5 so it crowns the landing page without crossing text or forms; calm ambient mode inside the app; glass panels, gold-shimmer VAULT title, mouse parallax. Reduced-motion and data-saver visitors, and browsers without WebGL, get the gold-gradient backdrop and the identical app
+- 🖥️ **React frontend** — built to a static bundle served by the same backend, no separate server; jet black + gold, big bold type, mobile-first and fully responsive, keyboard focus rings and labelled controls throughout
 - 👤 **Profile photo** — upload an image (PNG, JPEG, GIF or WebP, max 2 MB), shown as a small round avatar in the top bar and in Settings
 - ✏️ **Change username** — allowed: the old name becomes free and can be taken again by anyone, including you
 - 🎨 **Fully customizable** — dark / light / system theme, accent colour, app name, welcome message, layout density — saved to your account
@@ -567,8 +572,8 @@ skipped. The old JSON files are left untouched.
 
 ### 1. Register & Log In
 
-The site opens on a plain login page — app name, username,
-password, Log in / Register, nothing else.
+The site opens on a landing page presenting the whole product
+(features, security, how it works) beside the sign-in card.
 
 ```
 Register → its own page: username (3–30 chars, unique) + strong
@@ -577,9 +582,9 @@ Register → its own page: username (3–30 chars, unique) + strong
 Log in   → get a JWT token (valid 24 hours) → dashboard
 2FA on?  → password first (5-minute challenge token), then your
            authenticator code (or a backup code), on its own screen
-Dashboard → slim top bar with your photo + a Menu button:
-           Customize, Recently added files, All files, Upload,
-           Settings, Log out. Default view is the upload area.
+Dashboard → app shell (sidebar / mobile bottom tabs):
+           Home, Files, Upload, Shared, Activity, Settings,
+           About. Default view is Home.
 ```
 
 ### 2. File Upload
@@ -648,7 +653,7 @@ ones are kept. Each file may be up to 1 GB.
 Two-factor auth is **optional and off by default** — your account
 works fine without it. To turn it on:
 
-1. In the app, open the **Menu → Settings → Two-factor authentication** and click **Turn on 2FA**
+1. In the app, open **Settings → Security → Two-factor authentication** and click **Turn on 2FA**
 2. Scan the QR code in your authenticator app (or type the secret in)
 3. Enter the 6-digit code to turn 2FA on
 4. **Save the 8 backup codes** — each works once, if you lose your phone
@@ -671,28 +676,30 @@ without biometric support the option simply does not appear.
 
 ### Change Password
 
-In **Settings → Account**: enter your current password and a new one.
+In **Settings → Profile**: enter your current password and a new one.
 The new password must follow the same rules as registration (8+
 characters, a letter, a number, a special character) — the checklist
 ticks off live as you type.
 
 ### Change Username
 
-In **Settings → Account**: enter a new username and your password,
+In **Settings → Profile**: enter a new username and your password,
 then confirm. Your old username becomes free as soon as you change
 it — anyone can register it or change back to it, including you.
 
 ### Profile Photo
 
-In **Settings → Account**: upload a PNG, JPEG, GIF or WebP image
+In **Settings → Profile**: upload a PNG, JPEG, GIF or WebP image
 (max 2 MB). It shows as a small round avatar in the top bar and in
 Settings, and stays after you log out and back in.
 
 ### Viewing Files
 
-- **Menu → Recently added files** drops down the newest uploads;
-  closing it returns to the upload view
-- **Menu → All files** shows the full list; search by name
+- **Home** shows stats, pinned files and the newest uploads
+- **Files** shows everything; search by name, label, category
+  or notes, filter by category, sort, grid/list toggle
+- Tap any file for its detail drawer: download, edit, versions,
+  share, pin, copy, delete — all in one place
 - **Download** with your file password
 - **Versions** — see every version, download one, or restore it
 - **Share** — create a password link (in the app it expires in 72 hours by default; the API itself leaves a link open-ended unless you pass `expires_in_hours`)
@@ -702,15 +709,14 @@ Settings, and stays after you log out and back in.
 
 ### Recent Activity
 
-The app shows your last 10 audit entries (uploads, downloads,
-shares, restores, logins).
+The **Activity** view shows your audit log (uploads, downloads,
+shares, restores, logins), newest first and filterable.
 
 <a id="customization"></a>
 
 ## 🎨 Customization
 
-Make FileVault yours — open the **Menu** and pick **Customize**, or
-go to **Settings**. The panel has:
+Make FileVault yours in **Settings → Appearance**. The panel has:
 
 - **Theme** — Dark, Light, or System (follows your device)
 - **Accent colour** — 6 presets plus a custom colour picker
@@ -941,7 +947,11 @@ POST   /api/files/{file_id}/share
 Content-Type: application/json
 {"password": "share-password", "file_password": "your-file-password",
  "expires_in_hours": 72}
+GET    /api/files/shares
+→ every share link you own (v5.0.0, for the Shared view),
+  each with its file's filename, download count and expiry
 GET    /api/files/{file_id}/shares
+→ only that file's share links (truly per-file since v5.0.0)
 DELETE /api/files/{file_id}/shares/{token}
 ```
 
@@ -1093,6 +1103,58 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v5.0.0 (major redesign — everything combined)
+
+- **Reimagined front door** — the login page is now a landing
+  page presenting everything FileVault is and does: hero,
+  full feature catalogue, security section (including the
+  honest "forgotten file password = unrecoverable" limit) and
+  how-it-works, beside the sign-in card. Register and 2FA got
+  the same treatment; password show/hide added.
+- **One app shell** — sidebar navigation on desktop, bottom
+  tab bar on mobile: Home (stats, storage-by-category bars,
+  pinned, recently added, quick actions), Files, Upload,
+  Shared, Activity, Settings, About. The old hidden menu and
+  one-panel-at-a-time dashboard are gone.
+- **Combined actions** — one floating selection toolbar holds
+  every bulk action (pin/unpin, set category, make copies,
+  ZIP download, delete, clear); one file detail drawer holds
+  every per-file action (download, pin, copy, edit details,
+  versions, share create/list/revoke, delete) behind tabs.
+  Files gained a grid/list toggle; file cards show type,
+  category, label, version and date at a glance.
+- **Shared + Activity views** — all your share links in one
+  place (copy/revoke) via new `GET /api/files/shares`
+  (owner-scoped, includes filename); the per-file share list
+  now truly filters to that file (it previously returned all
+  your shares). The audit log moved from Settings into a
+  filterable Activity view.
+- **No browser popups** — every `prompt`/`confirm`/`alert`
+  replaced with in-app dialogs; results arrive as toasts.
+  Settings regrouped into Profile / Appearance / Security
+  cards, and the appearance Reset button now actually saves
+  the defaults (it previously re-saved the old look).
+- **Design system** — one jet black + gold system with
+  Telegram pill clarity and tasteful Instagram gradient
+  accents, consistent cards/empty/loading states, accessible
+  focus rings, labels and 44px+ touch targets, mobile-first
+  responsive layout. The 3D vault door was reframed smaller
+  and high-right so it never crosses text or forms, and is
+  skipped entirely for reduced-motion / data-saver visitors.
+- **Nothing removed** — auth, optional TOTP 2FA, WebAuthn
+  passkeys, multi drag-drop upload (any type, 1 GB), search/
+  sort/category filter, pin + bulk pin, bulk category, copy
+  + bulk copies, rename, edit details, bulk delete, ZIP,
+  CSV export, password share links, versioning, audit log,
+  storage usage, appearance, profile photo, username change,
+  live sync, IP firewall, rate limiting, security headers
+  and browser encryption by default all work as before; API
+  contracts are unchanged apart from the added shares list.
+  Verified visually in a real browser (landing, home, files,
+  selection toolbar, detail drawer, upload, shared, activity,
+  settings, about, mobile home/files/detail/landing).
+  273 checks total in `tests/run_tests.py`.
 
 ### v4.11.0 (make copies of selected)
 

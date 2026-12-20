@@ -1,4 +1,4 @@
-/* VAULT v4.1.0 — React wrapper for the cinematic 3D scene.
+/* VAULT v5.0.0 — React wrapper for the cinematic 3D scene.
    Mounts one fixed full-screen WebGL canvas behind the app.
    If WebGL is unavailable (or the scene fails to start), the
    canvas simply renders nothing and the CSS gradient behind it
@@ -12,6 +12,14 @@ export function CinemaCanvas({ mode }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    /* v5 performance: skip WebGL entirely for reduced-motion
+       users and data-saver connections — the CSS gold gradient
+       is the backdrop and the app is identical. */
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        || (navigator.connection && navigator.connection.saveData)) {
+      setFailed(true);
+      return undefined;
+    }
     let scene = null;
     try {
       scene = new CinematicScene(ref.current);

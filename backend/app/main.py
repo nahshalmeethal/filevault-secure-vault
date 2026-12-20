@@ -1,4 +1,12 @@
-"""VAULT API — FastAPI entry point (v3.0.0).
+"""VAULT API — FastAPI entry point (v5.0.0).
+
+v5.0.0 — major redesign: one cohesive app shell (Home / Files /
+  Upload / Shared / Activity / Settings / About), unified
+  selection toolbar, file detail drawer, toasts and in-app
+  dialogs instead of browser prompt/confirm, a landing page
+  that presents the whole product, and GET /api/files/shares
+  for the Shared view (per-file share list now truly per-file).
+  Backend API contracts otherwise unchanged.
 
 v3.0.0 — full React frontend + browser biometric unlock + R2 storage:
   - The web frontend is now a React app (frontend/src/, built with
@@ -132,7 +140,7 @@ from app.routes import auth, files, settings, shares, webauthn
 # the server starts accepting requests.
 validate_production_config()
 
-VERSION = "4.11.0"
+VERSION = "5.0.0"
 
 app = FastAPI(
     title="VAULT API",

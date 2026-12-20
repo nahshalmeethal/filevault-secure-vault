@@ -249,16 +249,27 @@ def get_share(token: str, db: Session) -> ShareLink | None:
     return db.get(ShareLink, token)
 
 
-def list_shares(owner: str, db: Session) -> list[dict]:
-    rows = (
-        db.query(ShareLink).filter(ShareLink.owner == owner)
-        .order_by(ShareLink.created_at.desc()).all()
-    )
+def list_shares(owner: str, db: Session,
+                file_id: str | None = None) -> list[dict]:
+    """Share links for one owner (v5.0.0: optionally one file).
+
+    Each row carries the file's current filename so the Shared
+    view can label links without a second request. Before v5
+    the per-file endpoint returned every share the user owned;
+    passing file_id now filters to that file only.
+    """
+    query = db.query(ShareLink).filter(ShareLink.owner == owner)
+    if file_id:
+        query = query.filter(ShareLink.file_id == file_id)
+    rows = query.order_by(ShareLink.created_at.desc()).all()
+    names = {f.file_id: f.filename for f in
+             db.query(File).filter(File.owner == owner).all()}
     out = []
     for s in rows:
         out.append({
             "token": s.token,
             "file_id": s.file_id,
+            "filename": names.get(s.file_id, ""),
             "expires_at": s.expires_at.isoformat() if s.expires_at else None,
             "download_count": s.download_count,
             "is_active": bool(s.is_active),
