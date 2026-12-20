@@ -1,4 +1,4 @@
-/* VAULT React app v4.10.0 — dashboard shell: slim top bar with a
+/* VAULT React app v4.11.0 — dashboard shell: slim top bar with a
    Menu button, one panel at a time (upload / recent / all files /
    settings), live sync over WebSocket. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -206,6 +206,27 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
       setBulkError(e.message);
     }
   }
+  /* v4.11.0 — make copies of selected: one request copies
+     every ticked file (all versions, same file passwords),
+     so a batch can be duplicated in one go. Selection is
+     kept; the copies appear in the list. */
+  async function duplicateSelected() {
+    if (!selected.length) return;
+    if (!window.confirm(
+      "Make a copy of " + selected.length + " selected file"
+      + (selected.length === 1 ? "" : "s") + "?")) return;
+    setBulkError("");
+    try {
+      await api("/api/files/duplicate-many", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file_ids: selected }),
+      });
+      refreshList();
+    } catch (e) {
+      setBulkError(e.message);
+    }
+  }
   async function deleteSelected() {
     if (!selected.length) return;
     if (!window.confirm(
@@ -399,6 +420,9 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
                     </button>
                     <button id="setCategorySelectedBtn" type="button" className="ghost" onClick={setCategorySelected}>
                       Set category ({selected.length})
+                    </button>
+                    <button id="duplicateSelectedBtn" type="button" className="ghost" onClick={duplicateSelected}>
+                      Make copies ({selected.length})
                     </button>
                     <button id="downloadSelectedBtn" type="button" onClick={downloadSelected}>
                       Download selected (.zip) ({selected.length})

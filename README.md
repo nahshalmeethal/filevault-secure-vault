@@ -6,12 +6,12 @@ Live site (working now): [https://filevault-am8t.onrender.com](https://filevault
 
 Custom domain (denied 2026-12-09, not live): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) was denied by is-a.dev ("Not Related to Software Development") and has been re-filed as PR [#65054](https://github.com/is-a-dev/register/pull/65054) with the live Render site as the preview. It will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
 
-**Version: v4.10.0** · MIT License
+**Version: v4.11.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
-[![Version](https://img.shields.io/badge/Version-v4.10.0-brightgreen)](README.md)
+[![Version](https://img.shields.io/badge/Version-v4.11.0-brightgreen)](README.md)
 
 ---
 
@@ -118,6 +118,7 @@ In an era where data breaches are common, FileVault gives you:
 - 🗑️ **Bulk delete** — tick one or more files in All files (or Select all shown) and delete them all with a single confirm; any file that fails to delete is reported and stays listed (v4.2.0)
 - ✏️ **Edit file details** — change a file's label, category or notes after upload, right from its row in All files (Edit details → Save details); only the fields you change are updated, and the change is written to the audit trail (v4.3.0)
 - 📌 **Pin a file** — Pin any file and it stays at the top of All files whatever sort you choose; Unpin puts it back in normal order (v4.8.0)
+- 📄 **Make copies of selected** — tick files in All files and duplicate them all in one click with Make copies; each copy keeps every version and opens with the same file password (v4.11.0)
 - 🗂️ **Set category for selected** — tick files in All files and put them all in one category with Set category (leave it empty to clear); organise a whole batch in one click (v4.10.0)
 - 📌 **Pin/unpin selected** — tick files in All files and pin or unpin them all in one click with Pin selected / Unpin selected (v4.9.0)
 - ✏️ **Rename a file** — Edit details now has a Filename field too; renaming changes only the stored name (the encrypted file and its password stay the same), and a name another of your files already uses is refused so same-name versioning stays clear (v4.7.0)
@@ -910,6 +911,17 @@ request; duplicate ids are counted once, an empty selection
 is 400, and if any id is not your file the whole request is
 404 with no partial update. Returns the updated count.
 
+POST /api/files/duplicate-many
+Content-Type: application/json
+{"file_ids": ["<id>", "<id>"]}
+→ copies every selected file (every version) in one request,
+named "name (copy).ext" ("(copy 2)"... if taken); the encrypted
+blobs are copied as-is, so each copy opens with the same file
+password as its original. Share links are not copied. Duplicate
+ids are counted once, an empty selection is 400, and if any id
+is not your file (or a blob is missing) the whole request is
+404 with no partial copies. Returns {"copied": n, "copies": [...]}.
+
 POST /api/files/category-many
 Content-Type: application/json
 {"file_ids": ["<id>", "<id>"], "category": "Study"}
@@ -991,7 +1003,7 @@ WebSocket /ws?token=<JWT>
 filevault-secure-vault/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI app (v4.10.0) + WebSocket /ws
+│   │   ├── main.py              # FastAPI app (v4.11.0) + WebSocket /ws
 │   │   ├── __init__.py
 │   │   ├── core/
 │   │   │   ├── __init__.py
@@ -1081,6 +1093,27 @@ filevault-secure-vault/
 <a id="changelog"></a>
 
 ## 📝 Changelog
+
+### v4.11.0 (make copies of selected)
+
+- **Make copies of selected** — tick files in All files and
+  use the new Make copies button to duplicate them all in
+  one click, instead of copying one file at a time. New
+  `POST /api/files/duplicate-many`
+  (`{"file_ids": [...]}`) copies every version's encrypted
+  blob as-is under a new id named "name (copy).ext"
+  ("(copy 2)"... if taken), so each copy opens with the
+  same file password as its original and browser-encrypted
+  files stay browser-encrypted; label/category/notes are
+  kept, share links are not copied. Duplicate ids counted
+  once, empty selection 400, every id and version blob
+  checked before anything is copied (another user's file
+  is 404 with no partial copies), audit-logged once as
+  "duplicate_many" and pushed over live sync. The single
+  "Make a copy" endpoint now shares the same copy helper.
+  Implemented in `backend/app/routes/files.py` and
+  `frontend/src/Dashboard.jsx`. 269 checks total in
+  `tests/run_tests.py`.
 
 ### v4.10.0 (set category for selected)
 

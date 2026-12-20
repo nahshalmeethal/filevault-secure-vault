@@ -1,4 +1,4 @@
-"""VAULT v4.10.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v4.11.0 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -105,6 +105,12 @@ checks, in order:
       category (empty clears, duplicates counted once, empty
       selection 400, another user's file 404 with no partial
       update, unauthenticated 401); Set category button
+  29. v4.11.0 — make copies of selected: POST
+      /api/files/duplicate-many copies every ticked file
+      (all versions, same file passwords, "(copy)" names;
+      duplicates counted once, empty selection 400, another
+      user's file 404 with no partial copies, unauthenticated
+      401); Make copies button in All files
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -678,8 +684,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v4.10.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "4.10.0"
+        check("health v4.11.0 (blob_storage: local)",
+              s == 200 and body.get("version") == "4.11.0"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -1052,6 +1058,58 @@ def main():
         req("PATCH", f"/api/files/{fid}", {"category": "Test"},
             token=token)
 
+        # --- Make copies of selected (v4.11.0) ---
+        s, up_dup = multipart_upload(token, b"Duplicate file.\n",
+                                     "dup-file.txt", "FilePass123!")
+        dup_id = up_dup.get("file_id", "") if isinstance(up_dup, dict) else ""
+        check("duplicate-many test file uploaded",
+              s == 201 and bool(dup_id), f"status={s} {up_dup}")
+        s, dup_many = req("POST", "/api/files/duplicate-many",
+                          {"file_ids": [fid, dup_id, fid]},
+                          token=token)
+        copies = dup_many.get("copies", []) if isinstance(dup_many, dict) else []
+        copy_names = sorted(c.get("filename", "") for c in copies)
+        check("duplicate-many copies every selected file once",
+              s == 201 and dup_many.get("copied") == 2
+              and copy_names == ["dup-file (copy).txt",
+                                 "secret-note (copy).txt"],
+              f"status={s} {dup_many}")
+        copy_by_name = {c.get("filename"): c.get("file_id")
+                        for c in copies}
+        s, dl_copy, _ = download(
+            token, copy_by_name.get("secret-note (copy).txt", ""),
+            "FilePass123!")
+        check("duplicate-many copy downloads with same password",
+              s == 200 and dl_copy == ORIGINAL, f"status={s}")
+        s, dl_copy2, _ = download(
+            token, copy_by_name.get("dup-file (copy).txt", ""),
+            "FilePass123!")
+        check("duplicate-many second copy has its own content",
+              s == 200 and dl_copy2 == b"Duplicate file.\n",
+              f"status={s}")
+        s, _ = req("POST", "/api/files/duplicate-many",
+                   {"file_ids": []}, token=token)
+        check("duplicate-many with no selection is 400", s == 400,
+              f"status={s}")
+        s, files_before = req("GET", "/api/files", token=token)
+        s, _ = req("POST", "/api/files/duplicate-many",
+                   {"file_ids": [dup_id, fid]}, token=bob)
+        check("other user cannot duplicate-many alice's files",
+              s == 404, f"status={s}")
+        s, files_after = req("GET", "/api/files", token=token)
+        check("failed duplicate-many made no partial copies",
+              s == 200 and len(files_after) == len(files_before),
+              f"before={len(files_before)} after={len(files_after)}")
+        s, _ = req("POST", "/api/files/duplicate-many",
+                   {"file_ids": [fid]})
+        check("unauthenticated duplicate-many rejected", s == 401,
+              f"status={s}")
+        for c in copies:
+            req("DELETE", f"/api/files/{c['file_id']}", token=token)
+        s, _ = req("DELETE", f"/api/files/{dup_id}", token=token)
+        check("duplicate-many test files deleted", s == 200,
+              f"status={s}")
+
         # --- Versioning (Enhancement 5) ---
         s, up2 = multipart_upload(token, V2_CONTENT, "secret-note.txt",
                                   "FilePass123!")
@@ -1192,7 +1250,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v4.10.0" in html,
+              and b"VAULT v4.11.0" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1789,7 +1847,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "4.10.0" in _p.stdout,
+              _p.returncode == 0 and "4.11.0" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -2230,6 +2288,15 @@ def main():
           and "/api/files/category-many" in _dash_text
           and "Set category" in _bundle_text,
           "set-category button missing from All files")
+
+    # --- v4.11.0 — make copies of selected ---
+    check("Make copies of selected (v4.11.0)",
+          'id="duplicateSelectedBtn"' in _dash_text
+          and "duplicateSelected" in _dash_text
+          and "Make copies" in _dash_text
+          and "/api/files/duplicate-many" in _dash_text
+          and "Make copies" in _bundle_text,
+          "make-copies button missing from All files")
 
     # --- v2.5.0 — human check fully removed; accounts in the DB ---
     _human_files = {

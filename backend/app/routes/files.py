@@ -497,6 +497,60 @@ async def set_category_many(body: CategoryManyRequest,
             "file_ids": file_ids}
 
 
+class DuplicateManyRequest(BaseModel):
+    file_ids: list[str]
+
+
+@router.post("/duplicate-many", status_code=status.HTTP_201_CREATED)
+async def duplicate_many_files(body: DuplicateManyRequest,
+                               current: dict = Depends(get_current_user),
+                               db: Session = Depends(get_db)):
+    """Make copies of several files at once (v4.11.0).
+
+    The bulk companion to "Make a copy": tick files in All
+    files, then Make copies — every ticked file is copied in
+    one request. Each copy keeps every version's encrypted
+    blob as-is (so it opens with the same file password as
+    its original, and browser-encrypted files stay
+    browser-encrypted), its label/category/notes, and is
+    named "name (copy).ext" ("(copy 2)"... if taken).
+    Share links are NOT copied. Duplicate ids are counted
+    once. Every id — and every version blob — is checked
+    before anything is copied, so another user's file (or a
+    missing blob) is 404 with no partial copies. Empty
+    selection is 400. Audit-logged once as "duplicate_many"
+    with the file count, pushed over live sync. Returns
+    {"copied": n, "copies": [new file metadata, ...]}.
+    """
+    file_ids = list(dict.fromkeys(body.file_ids))
+    if not file_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Select at least one file.")
+    metas = []
+    for file_id in file_ids:
+        meta = storage.get_metadata(file_id, db)
+        if meta is None or meta.get("owner") != current["username"]:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="File not found.")
+        versions = storage.list_versions(file_id, db)
+        if not versions or any(
+                not blobstore.blob_exists(
+                    f"{file_id}_v{v['version']}.enc")
+                for v in versions):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="Encrypted file is missing.")
+        metas.append(meta)
+    copies = [_copy_file(meta, current["username"], db)
+              for meta in metas]
+    storage.audit("duplicate_many", current["username"], "",
+                  f"{len(copies)} files", db=db)
+    await manager.broadcast(current["username"], {
+        "action": "duplicate_many",
+        "file_ids": [c["file_id"] for c in copies],
+    })
+    return {"copied": len(copies), "copies": copies}
+
+
 @router.post("/{file_id}/download")
 async def download_file(
     file_id: str, body: DownloadRequest,
@@ -622,25 +676,21 @@ async def download_zip(body: DownloadZipRequest,
                     headers=headers)
 
 
-@router.post("/{file_id}/duplicate", status_code=status.HTTP_201_CREATED)
-async def duplicate_file(file_id: str,
-                         current: dict = Depends(get_current_user),
-                         db: Session = Depends(get_db)):
-    """Make a copy of a file (v4.5.0).
+def _copy_file(meta: dict, username: str, db: Session) -> dict:
+    """Copy one file (every version) under a new id (v4.5.0).
 
-    The encrypted blobs of every version are copied as-is under a
-    new file id, so the copy opens with the SAME file password as
-    the original (browser-encrypted files stay browser-encrypted)
-    and no password is needed to make the copy. The copy is named
-    "name (copy).ext" — "(copy 2)", "(copy 3)"... if that name is
-    taken — and keeps the original's label, category, notes,
-    content type and current version. Share links are NOT copied.
-    Owner only: another user's file looks like it does not exist.
+    Shared by POST /{id}/duplicate and POST /duplicate-many
+    (v4.11.0). The encrypted blobs are copied as-is, so the
+    copy opens with the SAME file password as the original
+    (browser-encrypted files stay browser-encrypted) and no
+    password is needed to make the copy. Named
+    "name (copy).ext" — "(copy 2)", "(copy 3)"... if taken —
+    keeping label, category, notes, content type and current
+    version. Share links are NOT copied. Caller checks
+    ownership; a missing blob is 404. No audit/broadcast
+    here — each endpoint logs its own action.
     """
-    meta = storage.get_metadata(file_id, db)
-    if meta is None or meta.get("owner") != current["username"]:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                            detail="File not found.")
+    file_id = meta["file_id"]
     versions = storage.list_versions(file_id, db)
     blobs = []
     for v in versions:
@@ -660,7 +710,7 @@ async def duplicate_file(file_id: str,
         suffix = " (copy)" if n == 1 else f" (copy {n})"
         return f"{base}{suffix}.{ext}" if ext else f"{base}{suffix}"
     n = 1
-    while storage.find_by_filename(current["username"],
+    while storage.find_by_filename(username,
                                    _copy_name(n), db) is not None:
         n += 1
     new_id = storage.new_file_id()
@@ -668,7 +718,7 @@ async def duplicate_file(file_id: str,
         blobstore.put_blob(f"{new_id}_v{v['version']}.enc", blob)
     storage.save_metadata({
         "file_id": new_id,
-        "owner": current["username"],
+        "owner": username,
         "filename": _copy_name(n),
         "size": meta["size"],
         "content_type": meta.get("content_type")
@@ -686,13 +736,29 @@ async def duplicate_file(file_id: str,
     f = db.get(storage.File, new_id)
     f.current_version = meta["current_version"]
     db.commit()
-    storage.audit("duplicate", current["username"], new_id,
-                  _copy_name(n), db=db)
-    await manager.broadcast(current["username"], {
-        "action": "duplicate", "file_id": new_id,
-        "filename": _copy_name(n),
-    })
     return storage.get_metadata(new_id, db)
+
+
+@router.post("/{file_id}/duplicate", status_code=status.HTTP_201_CREATED)
+async def duplicate_file(file_id: str,
+                         current: dict = Depends(get_current_user),
+                         db: Session = Depends(get_db)):
+    """Make a copy of a file (v4.5.0). See _copy_file.
+
+    Owner only: another user's file looks like it does not exist.
+    """
+    meta = storage.get_metadata(file_id, db)
+    if meta is None or meta.get("owner") != current["username"]:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="File not found.")
+    copy = _copy_file(meta, current["username"], db)
+    storage.audit("duplicate", current["username"],
+                  copy["file_id"], copy["filename"], db=db)
+    await manager.broadcast(current["username"], {
+        "action": "duplicate", "file_id": copy["file_id"],
+        "filename": copy["filename"],
+    })
+    return copy
 
 
 @router.delete("/{file_id}")

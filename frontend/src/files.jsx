@@ -1,4 +1,4 @@
-/* VAULT React app v4.10.0 — file list item + multi-file upload.
+/* VAULT React app v4.11.0 — file list item + multi-file upload.
    One file row: name, meta, Download (asks the file password
    inline), Versions (inline list, download or restore any
    version), Share (inline form, password link), Edit details
