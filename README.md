@@ -1,84 +1,82 @@
-# 🔐 FileVault — Secure File Vault System
+# 🔐 FileVault — Secure File Vault
 
-> A secure file vault with FastAPI backend, AES-256-GCM encryption, JWT login, TOTP two-factor auth, fingerprint / Face ID unlock (WebAuthn passkeys), password-protected share links, file versioning and live sync — a website, nothing to install
-
-Live site (working now): [https://filevault-am8t.onrender.com](https://filevault-am8t.onrender.com)
-
-Custom domain (denied 2026-12-09, not live): [https://vault.is-a.dev](https://vault.is-a.dev) — this does NOT open the site yet. Its claim (PR [#64526](https://github.com/is-a-dev/register/pull/64526)) was denied by is-a.dev ("Not Related to Software Development") and has been re-filed as PR [#65054](https://github.com/is-a-dev/register/pull/65054) with the live Render site as the preview. It will only work once it is approved and connected to Render as the custom domain. The Render URL above is the one that actually opens FileVault right now.
+> Your files, encrypted before they are saved. A jet-black-and-gold
+> web vault with AES-256-GCM encryption, browser-side encryption by
+> default, fingerprint / Face ID unlock, password-protected share
+> links, file versions and live sync — a website, nothing to install.
 
 **Version: v5.0.0** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
+[![React](https://img.shields.io/badge/React-19-61dafb)](https://react.dev)
 [![Version](https://img.shields.io/badge/Version-v5.0.0-brightgreen)](README.md)
+[![Tests](https://img.shields.io/badge/Tests-273%2F273-brightgreen)](tests/run_tests.py)
+
+🌐 **Live site:** [https://filevault-am8t.onrender.com](https://filevault-am8t.onrender.com)
+— the live site currently runs **v4.8.0**. This repository is
+**v5.0.0**; the live site moves to v5.0.0 at the next redeploy.
+
+> The custom domain `vault.is-a.dev` is **not live yet** — its claim
+> was denied by is-a.dev and an appeal is pending. Use the Render
+> link above; it is the one that opens FileVault today.
 
 ---
 
 ## 📋 Table of Contents
 
-- [About The Project](#about-the-project)
+- [About](#about)
 - [Features](#features)
-- [Technology Stack](#technology-stack)
+- [Tech Stack](#tech-stack)
 - [Architecture](#architecture)
 - [Security Design](#security-design)
-- [Customization](#customization)
-- [Installation Guide](#installation-guide)
+- [Installation](#installation)
 - [How It Works](#how-it-works)
-- [Usage Guide](#usage-guide)
-- [API Documentation](#api-documentation)
-- [Security](#security)
+- [Usage](#usage)
+- [API](#api)
 - [Project Structure](#project-structure)
 - [Changelog](#changelog)
 - [Future Enhancements](#future-enhancements)
+- [License](#license)
+- [Author](#author)
 
 ---
 
-<a id="about-the-project"></a>
+<a id="about"></a>
 
-## 🎯 About The Project
+## 🎯 About
 
-**FileVault** is a personal cybersecurity project: a secure place to store
-files, where every file is encrypted before it is saved — and only
-someone with the file password can open it again.
+**FileVault** is a personal cybersecurity project by Nahshal: a
+secure place to store files where every file is encrypted before it
+is saved — and only someone with the file password can open it again.
 
-> **Where your account lives:** accounts, files, shares and audit
-> records are stored in the database — SQLite by default, or
-> Postgres when `FILEVAULT_DATABASE_URL` is set. On Render free,
-> set a real Postgres URL, or accounts are lost when the service
-> redeploys — the local disk is temporary. (Uploaded file blobs
-> live on local disk under `storage/files/` by default, or in
-> Cloudflare R2 when the four `FILEVAULT_R2_*` variables are set
-> — see [Step 4](#step-4-environment-variables-optional).)
+Version 5.0.0 reimagines the whole app as one combined product:
 
-### Project Purpose
+- 🏠 **Home** — vault stats, storage by category, pinned and recent files
+- 🗂️ **Files** — search, filter, sort, grid/list, one selection toolbar
+- ⬆️ **Upload** — drag and drop many files at once
+- 🔗 **Shared** — every share link you made, in one place
+- 🕘 **Activity** — your full audit log, filterable
+- ⚙️ **Settings** — profile, appearance and security, grouped in cards
+- ℹ️ **About** — everything the app does, explained inside the app
 
-This project was built to show, in working code:
-
-- **Encryption-at-rest** using AES-256-GCM authenticated encryption
-- **Password-based key derivation** with PBKDF2-HMAC-SHA256
-- **User login** with JWT tokens and TOTP two-factor auth
-- **Fingerprint / Face ID unlock** — WebAuthn passkeys in the
-  browser, with password login always available as a fallback
-- **Safe sharing** — password-protected links, no account needed
-- **File versioning** — old versions are kept, and can be restored
-- **Storage usage** — see file count and space used, including old versions, in All files
-- **Live sync** — changes appear in your open tabs instantly
-- **Website only** — runs in the browser, nothing to install
+The landing page tells the same story before you even sign in:
+what FileVault is, all 14 feature groups, how the security works,
+and its honest limits. Nothing about the app is hidden.
 
 ### Why FileVault?
 
-In an era where data breaches are common, FileVault gives you:
-
-- ✅ **Encrypted storage** — files are stored as encrypted blobs, never plain text
-- ✅ **Your password, your files** — only someone with the file password can open your files
-- ✅ **Two-factor auth (optional)** — off by default, TOTP codes + one-time backup codes when you turn it on
-- ✅ **Share safely** — a link + a password, with expiry and revoke
-- ✅ **Version history** — upload a new version, keep the old ones
-- ✅ **Storage usage** — a line in All files shows how many files you have and how much space they use, counting old versions too
-- ✅ **Tamper detection** — decryption fails if a file is changed
-- ✅ **Secure deletion** — deleted files are overwritten before removal
-- ✅ **Audit log** — every upload, download, share and delete is recorded
+- 🔒 Files are encrypted **in your browser** by default — the server
+  only ever stores ciphertext
+- 🛡️ Industry-standard AES-256-GCM authenticated encryption
+- 👆 Unlock with fingerprint / Face ID (WebAuthn passkeys), with
+  password login always available
+- 🔗 Share any file with a password-protected link — no account
+  needed for the person receiving it
+- 🕘 Old versions are kept and can be restored
+- ⚡ Changes appear in your other open tabs instantly (live sync)
+- 🌐 Website only — runs in the browser, nothing to install
 
 ---
 
@@ -86,115 +84,117 @@ In an era where data breaches are common, FileVault gives you:
 
 ## ✨ Features
 
-### Core Security Features
+### 🔐 Security
 
-- 🔒 **AES-256-GCM Encryption** — industry-standard authenticated encryption
-- 🔑 **PBKDF2 Key Derivation** — 200,000 iterations, random salt per file
-- 👤 **JWT Login** — register, log in, and get a token (24 hours)
-- 🔐 **Two-Factor Auth (TOTP, optional)** — off by default; authenticator app + QR code + 8 backup codes when enabled
-- 👆 **Fingerprint / Face ID unlock (WebAuthn passkeys)** — register a passkey in Settings → Security, then unlock from the login page instead of typing your password. Password login always works, and the option hides itself on devices/browsers without biometric support. Works alongside 2FA (passkey first, then the TOTP code). Only the public key is stored — no biometric data ever leaves your device
-- 🛡️ **Tamper Detection** — integrity check on every download
-- 🗑️ **Secure Deletion** — files are overwritten with random bytes first
-- 📝 **Audit Logging** — a full trail in the database, viewable in the Activity view (filterable) and via `GET /api/files/audit` (last 100)
+- **AES-256-GCM encryption** for every file, with a fresh random
+  salt and nonce per file
+- **Browser encryption by default** — files are encrypted on your
+  device before upload; the server never sees the plain file or
+  your file password
+- **PBKDF2-HMAC-SHA256** key derivation from your file password
+- **JWT login** with strong password rules and unique usernames
+- **Optional TOTP two-factor auth** (authenticator app), off by
+  default, turned on in Settings
+- **Fingerprint / Face ID unlock** via WebAuthn passkeys
+- **IP firewall** — repeated failed logins get blocked automatically
+- **Rate limiting** on login, register and share endpoints
+- **Security headers** (CSP, HSTS, frame and sniffing protection)
+- **Audit log** — uploads, downloads, shares, logins and more,
+  recorded per account
 
-### Sharing & Versions
+### 🗂️ Files
 
-- 🔗 **Password Share Links** — `/s/<token>`, optional expiry, download counter, revoke any time
-- 🕘 **File Versioning** — same-name upload adds a version; download or restore any version
-- 🌐 **Client-Side Encryption (default)** — encrypt in the browser with WebCrypto before upload, so the server never sees the plain file
-- 🧱 **In-app firewall** — IP blocklist, auto-block after abuse, optional allow list
-- ☁️ **Cloudflare R2 storage (optional)** — set the four `FILEVAULT_R2_*` variables and new file blobs go to R2 (already AES-256-GCM encrypted); without them blobs stay on local disk, and blobs already on disk stay readable after R2 is switched on
+- Upload **any file type**, up to **1 GB per file**, unlimited count
+- **Multi drag-and-drop** upload with per-file progress
+- **Search** by name, description, category and tags
+- **Category filter** and **six sort orders** (newest, oldest,
+  name A–Z / Z–A, largest, smallest)
+- **Grid or list view**, remembered on your device
+- **Pin** important files; pinned files also show on Home
+- **Rename** and **edit details** (description, category, tags)
+- **Make a copy** of a file, or copies of many files at once
+- **File versioning** — upload a new version under the same name;
+  download or restore any old version
+- **Storage usage** — file count, current size, all-versions size
+  and a per-category breakdown
 
-### User Experience
+### ✅ Selection toolbar (one place for bulk actions)
 
-- 🚀 **v5.0.0 — everything combined** — a landing page that presents the whole product (features, security, how it works) beside sign-in, and one cohesive app shell: **Home / Files / Upload / Shared / Activity / Settings / About** (sidebar on desktop, bottom tab bar on mobile). Home shows vault stats, storage by category, pinned and recent files
-- 🧰 **One selection toolbar** — tick files in Files and every bulk action lives in one floating bar: Pin selected, Unpin selected, Set category, Make copies, Download selected (.zip), Delete selected, Clear selection (Export list (.csv) is in the Files header)
-- 🗂️ **One file detail drawer** — tap any file card for Download, Pin/Unpin, Make a copy, Edit details (rename/label/category/notes), Versions (download/restore) and Share (create/list/revoke links) in one place, with grid/list view toggle in Files
-- 🔗 **Shared view** — every share link you own in one list (file, downloads, expiry), copy or revoke in one click, backed by `GET /api/files/shares`
-- 📜 **Activity view** — the full audit log, filterable, newest first
-- ✨ **Toasts + in-app dialogs** — no browser prompt/confirm popups anywhere; confirmations and password entry happen in styled VAULT dialogs, results arrive as toasts
-- 🎬 **3D cinematic design** — a rotating gold vault door and drifting gold dust play behind the whole site (Three.js, bundled — no CDN), reframed in v5 so it crowns the landing page without crossing text or forms; calm ambient mode inside the app; glass panels, gold-shimmer VAULT title, mouse parallax. Reduced-motion and data-saver visitors, and browsers without WebGL, get the gold-gradient backdrop and the identical app
-- 🖥️ **React frontend** — built to a static bundle served by the same backend, no separate server; jet black + gold, big bold type, mobile-first and fully responsive, keyboard focus rings and labelled controls throughout
-- 👤 **Profile photo** — upload an image (PNG, JPEG, GIF or WebP, max 2 MB), shown as a small round avatar in the top bar and in Settings
-- ✏️ **Change username** — allowed: the old name becomes free and can be taken again by anyone, including you
-- 🎨 **Fully customizable** — dark / light / system theme, accent colour, app name, welcome message, layout density — saved to your account
-- 📤 **Multi-file Drag & Drop Upload** — pick or drop many files at once (any type, no count limit), one "Upload all", per-file done/failed
-- 🔍 **Search by name, label, category or notes** — filter your files in All files instantly; the list shows how many files matched, and says so plainly when nothing matches (v3.2.0)
-- 🗑️ **Bulk delete** — tick one or more files in All files (or Select all shown) and delete them all with a single confirm; any file that fails to delete is reported and stays listed (v4.2.0)
-- ✏️ **Edit file details** — change a file's label, category or notes after upload, right from its row in All files (Edit details → Save details); only the fields you change are updated, and the change is written to the audit trail (v4.3.0)
-- 📌 **Pin a file** — Pin any file and it stays at the top of All files whatever sort you choose; Unpin puts it back in normal order (v4.8.0)
-- 📄 **Make copies of selected** — tick files in All files and duplicate them all in one click with Make copies; each copy keeps every version and opens with the same file password (v4.11.0)
-- 🗂️ **Set category for selected** — tick files in All files and put them all in one category with Set category (leave it empty to clear); organise a whole batch in one click (v4.10.0)
-- 📌 **Pin/unpin selected** — tick files in All files and pin or unpin them all in one click with Pin selected / Unpin selected (v4.9.0)
-- ✏️ **Rename a file** — Edit details now has a Filename field too; renaming changes only the stored name (the encrypted file and its password stay the same), and a name another of your files already uses is refused so same-name versioning stays clear (v4.7.0)
-- 📋 **Export list (.csv)** — download a CSV inventory of your files (filename, label, category, size, versions, dates, notes) from All files; metadata only — no file contents, no passwords — and cells that look like spreadsheet formulas are escaped so they cannot run when opened (v4.6.0)
-- 📄 **Make a copy** — one click copies a file (every version) to a new file named `name (copy).ext`; the encrypted blobs are copied as-is, so the copy opens with the same file password and browser-encrypted files stay browser-encrypted (v4.5.0)
-- 📦 **Download selected as one ZIP** — tick files in All files and download them all as a single `vault-files.zip`; one file password is applied to every selected file, and any file that will not decrypt with it (or is browser-encrypted) is skipped and named instead of failing the whole download (v4.4.0)
-- 🗂️ **Filter by category** — a Category dropdown in All files lists the categories on your files, so you can narrow the list to one kind of file; it works together with search and sort, and the match count updates to match (v3.3.0)
-- ↕️ **Sort your files** — All files can be sorted by newest, oldest, name A–Z / Z–A, or largest / smallest (v3.1.0)
-- ⚡ **Live Sync** — uploads, deletes and restores appear instantly in every open tab (WebSocket)
-- 🌐 **Works in any browser** — narrow, centred layout on desktop and tablet, no app to install
-- 📊 **File Management** — labels, categories and notes
+Select files with the checkboxes and one toolbar appears:
+
+- 📌 Pin selected / unpin selected
+- 🏷️ Set category for selected
+- 📄 Make copies of selected
+- 🗜️ Download selected as one ZIP
+- 🗑️ Delete selected (with a clear confirm dialog)
+
+Plus **Export list (.csv)** in the Files header for a spreadsheet
+of your vault.
+
+### 🔗 Sharing
+
+- Create a **password-protected share link** for any file
+- Choose an **expiry** (never, 1 hour, 1 day, 7 days, 30 days)
+- The receiver needs only the link + share password — no account
+- **Shared view** lists every link you made: file, status
+  (active / revoked / expired), downloads, expiry — copy or
+  revoke any of them
+- Revoking a link stops it working immediately
+
+### 🎨 Experience
+
+- Jet black + gold design, big bold VAULT identity, cinematic 3D
+  vault door on the landing page (skipped automatically for
+  reduced-motion / data-saver)
+- Sidebar on desktop, bottom tab bar on mobile — fully responsive
+- Toasts for every result; in-app dialogs instead of browser
+  popups; clear empty and loading states everywhere
+- **Appearance settings** — accent colour, background, density and
+  more, saved to your account
+- **Profile photo** and **username change** in Settings
+- Keyboard focus rings, labels and large touch targets
 
 ---
 
-<a id="technology-stack"></a>
+<a id="tech-stack"></a>
 
-## 🛠️ Technology Stack
+## 🛠️ Tech Stack
 
 ### Backend
 
-- **FastAPI** — high-performance Python web framework
-- **Uvicorn** — ASGI server
-- **SQLAlchemy + SQLite** — users, files, versions, shares, audit log
-- **Python Cryptography** — AES-256-GCM encryption
-- **PyJWT** — JWT login tokens
-- **pyotp + qrcode** — TOTP two-factor auth, QR codes
-- **WebSockets** — live sync (FastAPI built-in)
-- **WebAuthn (passkeys)** — fingerprint / Face ID unlock, implemented
-  with the standard library + `cryptography` (ES256/RS256 signature
-  verification, no extra dependency); public keys live in the
-  `webauthn_credentials` table
-- **S3-compatible object storage** — Cloudflare R2 via a small
-  standard-library SigV4 client (`backend/app/core/blobstore.py`,
-  no boto3); local disk is the fallback when the R2 variables
-  are not set
-- **SQL** — `backend/sql/schema.sql` is the real database schema: all
-  8 tables, mirroring `backend/app/core/database.py` exactly
-- **Shell** — `scripts/start.sh` sets up and starts the server,
-  `scripts/test.sh` runs the test suite (both work from anywhere)
+| Technology | Used for |
+|---|---|
+| Python 3.10+ | Language |
+| FastAPI | API + serving the website |
+| Uvicorn | ASGI server |
+| SQLAlchemy | Database layer (SQLite default, Postgres optional) |
+| cryptography | AES-256-GCM, PBKDF2 |
+| PyJWT | Login tokens |
+| pyotp + qrcode | TOTP two-factor auth |
+| python-multipart | File uploads |
 
 ### Frontend
 
-- **React 19** — the web app (`frontend/src/`, JSX components for
-  login / register / 2FA / dashboard / settings), built with
-  **esbuild** into `frontend/dist/bundle.js` by `frontend/build.sh`
-  (needs Node 18+ at build time only). The built bundle is checked
-  into the repo and served by the FastAPI backend — no separate
-  server, no Node runtime in production. Rebuild after any change
-  under `frontend/src/`: `frontend/build.sh`
-- **WebCrypto API** — optional browser-side encryption (AES-GCM)
-- **Three.js** — the cinematic 3D scene (`frontend/src/cinema.js`,
-  rotating gold vault door + gold dust + mouse parallax), bundled
-  with esbuild into the same `bundle.js` — no runtime CDN, and a
-  CSS-gradient fallback when WebGL is unavailable
+| Technology | Used for |
+|---|---|
+| React 19 | The whole web app (`frontend/src/`) |
+| esbuild | Builds one bundle: `frontend/dist/bundle.js` |
+| Web Crypto API | Browser-side AES-256-GCM encryption |
+| WebAuthn API | Fingerprint / Face ID passkeys |
+| Three.js | Cinematic 3D vault door (landing page) |
+| WebSocket | Live sync between open tabs |
 
-> **Note:** Since v2.4.0, the web frontend is a jet black + gold
-> armor design — VAULT in full caps, centred, with a gold shield
-> mark; login page, register page, dashboard with a menu and
-> numbered sections. Jet black (#000) + gold (#c9a227) is the
-> default look. The React frontend replaced the minimal static
-> frontend in v3.0.0, keeping the same look and every feature.
-> In v4.0.0 the armor went cinematic 3D: the vault door and gold
-> dust play behind the app, panels turned to glass, and the title
-> shimmers gold.
+The built bundle is checked into the repo and served by the same
+FastAPI process — **no Node.js needed in production**.
 
-### Security Stack
+### Storage
 
-- **AES-256-GCM** — authenticated encryption
-- **PBKDF2-HMAC-SHA256** — key derivation (600,000 iterations for accounts)
-- **TOTP (RFC 6238)** — two-factor auth, 30-second codes
-- **CORS** — locked to the local frontend by default
+- **Accounts, files metadata, shares, audit log** — database
+  (SQLite by default; Postgres when `FILEVAULT_DATABASE_URL` is set)
+- **Encrypted file blobs** — local disk by default, or
+  S3-compatible object storage (Cloudflare R2 / Supabase) when the
+  `FILEVAULT_R2_*` variables are set. Blobs are already encrypted
+  before they reach storage either way.
 
 ---
 
@@ -203,37 +203,30 @@ In an era where data breaches are common, FileVault gives you:
 ## 🏗️ Architecture
 
 ```
-┌────────────────────────────────────────────────┐
-│              USER DEVICE                        │
-│  ┌──────────────────────────────────────────┐  │
-│  │    Web Frontend                          │  │
-│  │  • Drag & Drop UI                        │  │
-│  │  • Login / Register + 2FA                │  │
-│  │  • Versions, Shares, Live Sync (WS)      │  │
-│  │  • Optional WebCrypto encryption         │  │
-│  └──────────────────────────────────────────┘  │
-│                    ↕ HTTPS / localhost           │
-│  ┌──────────────────────────────────────────┐  │
-│  │    FastAPI Backend                       │  │
-│  │  • JWT Auth + TOTP 2FA                   │  │
-│  │  • File Upload / Download / Delete       │  │
-│  │  • Share Links, Versions, Audit Log      │  │
-│  │  • WebSocket hub (live sync)             │  │
-│  └──────────────────────────────────────────┘  │
-│                    ↕                            │
-│  ┌──────────────────────────────────────────┐  │
-│  │    SQLite Database (filevault.db)        │  │
-│  │  • users • files • file_versions         │  │
-│  │  • share_links • audit_log               │  │
-│  │  • appearance_settings • user_avatars  │  │
-│  └──────────────────────────────────────────┘  │
-│                    ↕                            │
-│  ┌──────────────────────────────────────────┐  │
-│  │    File System Storage                   │  │
-│  │  • storage/files/ (encrypted blobs)      │  │
-│  └──────────────────────────────────────────┘  │
-└────────────────────────────────────────────────┘
+┌──────────────────────────── Browser ────────────────────────────┐
+│  React app (one shell: Home / Files / Upload / Shared /         │
+│  Activity / Settings / About)                                   │
+│                                                                 │
+│  Web Crypto: encrypt file ──► ciphertext only leaves device     │
+│  WebAuthn: fingerprint / Face ID unlock                         │
+│  WebSocket: live sync                                           │
+└──────────────────────────────┬──────────────────────────────────┘
+                               │ HTTPS + JWT
+┌──────────────────────────────▼──────────────────────────────────┐
+│  FastAPI (one process serves API + website)                     │
+│                                                                 │
+│  routes/   auth · files · shares · settings · webauthn          │
+│  core/     crypto · storage · database · firewall ·             │
+│            rate limiting · security headers · sync              │
+│                                                                 │
+│  Database (SQLite / Postgres)     Encrypted blobs               │
+│  accounts · metadata · shares     local disk or R2 / Supabase   │
+│  audit log · appearance           (ciphertext only)             │
+└─────────────────────────────────────────────────────────────────┘
 ```
+
+One process, one port. The frontend is a static bundle; every
+feature talks to the same `/api` the tests exercise.
 
 ---
 
@@ -241,328 +234,136 @@ In an era where data breaches are common, FileVault gives you:
 
 ## 🔐 Security Design
 
-### Encryption Workflow
+### Encryption workflow
 
-1. **Key Derivation**
+1. You pick a file and set a **file password**.
+2. In your browser, a key is derived from that password with
+   **PBKDF2-HMAC-SHA256** and a fresh random salt.
+3. The file is encrypted with **AES-256-GCM** (fresh random nonce).
+   GCM also authenticates the data — tampering is detected.
+4. Only the ciphertext is uploaded. The server stores it as-is.
+5. To download, the ciphertext comes back and your browser
+   decrypts it with the file password you type. A wrong password
+   fails cleanly — nothing is revealed.
 
-   ```
-   File Password + Random Salt (16 bytes)
-        ↓
-   PBKDF2-HMAC-SHA256 (200,000 iterations)
-        ↓
-   256-bit Encryption Key
-   ```
+Server-side encryption is still supported for API uploads that do
+not pre-encrypt, using the same AES-256-GCM + PBKDF2 scheme.
 
-2. **File Encryption**
+### Accounts
 
-   ```
-   Original File Bytes
-        ↓
-   AES-256-GCM Encryption (random nonce)
-        ↓
-   Stored Blob: [Salt | Nonce | Ciphertext + Auth Tag]
-   ```
+- Passwords are hashed, never stored in plain text
+- Login returns a short-lived **JWT**; every file endpoint checks
+  that the file belongs to the logged-in user
+- **TOTP 2FA** is optional and off by default; when on, login
+  needs the 6-digit authenticator code too
+- **Passkeys (WebAuthn)** can unlock the vault on devices that
+  support fingerprint / Face ID; password login always works
+- No captcha, no human-verification step — rate limiting and the
+  firewall handle abuse instead
 
-3. **Storage**
+### Firewall & hardening
 
-   ```
-   Server stores ONLY:
-   - Encrypted blob (no plain text)
-   - Metadata in SQLite (filename, size, category, timestamp)
-   - Audit log (action, user, timestamp, file ID)
-   - Account password hashes (never plain passwords)
-   ```
+- Repeated failed logins from an IP get it **temporarily blocked**
+- Auth and share endpoints are **rate limited** per minute
+- **Security headers** on every response (CSP, HSTS,
+  `X-Frame-Options`, `X-Content-Type-Options`, referrer policy)
+- Upload size limit (1 GB default), CORS locked to allowed origins
+- In production, the server refuses to start without a real
+  `FILEVAULT_JWT_SECRET`
 
-### Client-Side Encryption (the Default Since v2.1.0)
+### Share links
 
-Uploads are encrypted in your browser first, with WebCrypto (same
-AES-256-GCM layout as the server), before they are sent. The checkbox
-is ticked by default — the server never sees the plain file. Untick
-it to let the server encrypt the file instead (the fallback from
-earlier versions). Either way the server stores the blob as-is for
-browser-encrypted files and returns it untouched on download — your
-browser decrypts it.
+- Each link has its own random token and its **own password**
+- Optional expiry; download count is tracked
+- Revoke any link at any time from the Shared view or the file's
+  Share tab — it stops working immediately
 
-### Share Links
+### ⚠️ Honest limits
 
-When you create a share link, the server decrypts the file once (with
-the file password you supply) and re-encrypts it with the **share
-password** into a separate share blob. The recipient only needs the
-share password — never your file password, and never an account.
-
-### Security Properties
-
-✅ **Confidentiality** — AES-256 protects file content
-✅ **Integrity** — GCM tag catches tampering
-✅ **Authenticity** — JWT login, per-file passwords, TOTP 2FA
-✅ **Unique salt per file** — every file gets its own encryption key
-✅ **Tamper Resistance** — wrong password or changed file = failed decrypt
-✅ **One-time backup codes** — each backup code works once, then is consumed
-
-### Two-Factor Auth — Optional, Off by Default (v2.2.0)
-
-2FA is **never forced**. A new account has it off, and login works
-with just a password. Turn it on in Settings → Two-factor
-authentication only if you want it: scan the QR code, enter a code, save the 8 one-time backup
-codes. With 2FA on, login is two steps — password first (the server
-returns a 5-minute challenge token), then your authenticator code
-or a backup code. Turn it off again with your account password **or**
-an authenticator code. `GET /api/auth/2fa/status` tells the app
-whether it is on. Backup codes are wiped when 2FA is turned off.
-
-### Username & Password Rules (v2.2.0)
-
-Enforced server-side, at registration and at password change (the
-register and change-password forms show the rules as a checklist
-that ticks off live as you type):
-
-- **Username:** 3–30 characters, letters / numbers / underscore /
-  dot only, no spaces. Trimmed and lowercased, so `Nahshal` and
-  `nahshal` are the same name — a username can only be taken once.
-  `GET /api/auth/username-available?username=...` checks live
-  while you type. Since v2.3.0 the username can also be changed:
-  `POST /api/auth/change-username` (account password required) —
-  the old name becomes free and can be taken again, see
-  [Change Username](#change-username) below.
-- **Password:** at least 8 characters, at least one letter, at
-  least one number, at least one special character
-  (`! @ # $ % ^ & * _ - + =`). A failed rule gets its own clear
-  message naming exactly which rule failed.
-
-### Firewall (v2.2.0)
-
-- **In-app firewall** — an IP blocklist in the backend. An IP is
-  auto-blocked for 1 hour after 20 failed logins or 50 rate-limit
-  hits within 10 minutes; blocked IPs get `403` and the attempt is
-  written to the audit log. `FILEVAULT_BLOCKED_IPS` is a manual
-  deny list; `FILEVAULT_ALLOWED_IPS`, when set, means only those
-  IPs can reach the API at all. All of it is in-memory per process
-  — for multi-worker setups, use a proxy-level firewall.
-
-### Hardening (v2.1.0)
-
-- **Security headers** on every response — HSTS, `nosniff`,
-  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a
-  Content-Security-Policy, and a Permissions-Policy.
-- **Rate limiting** — login / register / 2FA: 10 attempts per IP per
-  minute; share downloads: 20 per IP per minute. Over the limit the
-  server answers `429 Too Many Requests` with a `Retry-After`
-  header. (In-memory, per process — for real traffic, put a reverse
-  proxy with rate limiting in front.)
-- **Production needs a real secret** — with `FILEVAULT_ENV=production`
-  the server refuses to start unless `FILEVAULT_JWT_SECRET` is set
-  and at least 32 characters. The dev default is refused.
-- **CORS is locked down** — only the exact origins in
-  `FILEVAULT_ALLOWED_ORIGINS` (no wildcard anywhere).
-- **Upload limits** — max file size is configurable
-  (`FILEVAULT_MAX_UPLOAD_MB`, default 1024 MB = 1 GB); oversized uploads get
-  `413`, empty uploads get `400`.
-
-### Uploads — Any Type, Unlimited Count (v2.2.0)
-
-- **Every file type can be uploaded** — documents, images, video,
-  audio, archives, code, anything. There is no extension or MIME
-  whitelist anywhere in the code.
-- **No limit on how many files you can upload** — no per-user file
-  count cap or quota exists.
-- **Per-file size limit stays: 1 GB per file** (default
-  `FILEVAULT_MAX_UPLOAD_MB=1024`, changeable in `.env`). It protects
-  the server's disk, and it is per file, not a total cap.
-- Safety checks that are not type-based: empty files are rejected,
-  filenames are sanitised (no path traversal), and blobs are stored
-  by internal id, never by the raw user filename.
-
-### Honest Limits
-
-- Client-side (browser) encryption is now the default, but the file
-  password still has to be typed in the browser either way.
-- Live sync is **in-process** (single uvicorn worker). With multiple
-  workers a message broker would be needed.
-- The rate limiter and the in-app firewall are in-memory per
-  process — they stop casual guessing, not a distributed flood.
-- Fingerprint / Face ID unlock was verified end-to-end with real
-  WebAuthn payloads (P-256 key, signed assertions) in the test
-  suite, but it has **not been tested on a real device or browser
-  yet** — the button hides itself where WebAuthn is unavailable,
-  and password login always works. Attestation formats accepted
-  are `none` and `packed` self-attestation only (no certificate
-  chains).
-- R2 storage was verified against a fake S3 server in the test
-  suite, but it has **not been connected to a real Cloudflare R2
-  bucket yet** — no account or bucket exists. Until the four
-  `FILEVAULT_R2_*` variables are set, blobs stay on local disk.
-
-### Threat Model
-
-**Protected Against:**
-
-- Unauthorised file access (JWT + per-file passwords + 2FA)
-- Data breach (encrypted storage)
-- File tampering (authenticated encryption)
-- Weak passwords (PBKDF2 iterations)
-- Guessed share links (share password + expiry + revoke)
-
-**Not Protected Against:**
-
-- Keyloggers on the client device
-- A forgotten file password (files cannot be recovered)
-- Physical access to an unlocked device
+- **Forgotten file password = file cannot be recovered.** That is
+  the point of real encryption — there is no back door and no reset.
+- This is a personal project. It uses standard, well-reviewed
+  algorithms, but it has **not had a professional security audit**.
+- Passkey and firewall state is held per server process; a
+  multi-instance deployment would need shared state.
+- The free live host sleeps when idle, so the first open can be slow.
 
 ---
 
-<a id="installation-guide"></a>
+<a id="installation"></a>
 
-## 📥 Installation Guide
+## 📥 Installation
 
 ### Prerequisites
 
-- **Python 3.10+**
-- **Git**
+- Python 3.10 or newer
+- Node.js 18+ **only** if you want to rebuild the frontend
 
-### Step 1: Clone Repository
+### Step 1: Clone
 
 ```bash
 git clone https://github.com/nahshalmeethal/filevault-secure-vault.git
 cd filevault-secure-vault
 ```
 
-Every command after this one runs from inside that
-`filevault-secure-vault` folder. If a command says "No such file",
-you are in the wrong folder — `cd` back into it first.
-
-### Step 2: Start the Server (Quick Way)
+### Step 2: Start (quick way)
 
 ```bash
 scripts/start.sh
 ```
 
-That checks Python is installed, creates `.venv` if needed,
-installs the dependencies, and starts the server on port 8000.
-`FILEVAULT_PORT=9000 scripts/start.sh` uses another port.
-`scripts/start.sh --check` sets everything up without starting
-the server. The script works from any directory.
+This creates a virtual environment, installs dependencies and
+starts the server.
 
-> **On Windows:** `scripts/start.sh` is a bash script — it needs
-> Git Bash (or WSL). It does **not** run in Command Prompt.
-> On Windows Command Prompt, use the Windows block in Step 3.
-
-### Step 3: Start the Server (Manual Way)
-
-From the repo root (`filevault-secure-vault` folder from Step 1).
-
-**Linux / macOS** (bash — the `#` lines are comments, type only
-the other lines):
+### Step 3: Start (manual way)
 
 ```bash
-# Create a virtual environment
 python3 -m venv .venv
-source .venv/bin/activate
-
-# Install dependencies
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r backend/requirements.txt
-
-# Run the server
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend
+uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-**Windows Command Prompt** (no `#` comment lines, no `source` —
-neither works in CMD; type every line exactly as shown):
+### Step 4: Open the app
 
-```cmd
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r backend\requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend
-```
+Open <http://127.0.0.1:8000> — the website is served by the backend
+itself. The React bundle is already built and checked in, so there
+is no frontend build step to run it.
 
-Backend runs at: `http://127.0.0.1:8000`
+- API docs: <http://127.0.0.1:8000/docs>
+- Health check: <http://127.0.0.1:8000/api/health>
 
-> **Set a JWT secret in production:** with
-> `FILEVAULT_ENV=production` the server will not start at all
-> without a real secret (32+ characters). Make one first:
->
-> Linux / macOS:
-> `FILEVAULT_JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))") uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend`
->
-> Windows Command Prompt (same window you will start the server
-> in — `set` only lasts for that window):
-> ```cmd
-> python -c "import secrets; print(secrets.token_hex(32))"
-> set FILEVAULT_JWT_SECRET=paste-the-secret-here
-> set FILEVAULT_ENV=production
-> uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend
-> ```
->
-> Windows PowerShell instead:
-> ```powershell
-> $env:FILEVAULT_JWT_SECRET = "paste-the-secret-here"
-> $env:FILEVAULT_ENV = "production"
-> uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend
-> ```
+To change the frontend, edit `frontend/src/` and rebuild with
+`frontend/build.sh` (needs Node 18+).
 
+### Step 5: Environment variables (optional)
 
-### Step 4: Environment Variables (Optional)
+Copy `.env.example` to `.env` and edit it. Every setting is
+documented there. The important ones:
 
-From the repo root, copy `.env.example` to `.env` and edit it:
+| Variable | What it does |
+|---|---|
+| `FILEVAULT_ENV` | `production` turns on strict checks |
+| `FILEVAULT_JWT_SECRET` | Secret for login tokens (required in production) |
+| `FILEVAULT_DATABASE_URL` | Postgres URL; empty = local SQLite |
+| `FILEVAULT_STORAGE` | Where encrypted blobs live on disk |
+| `FILEVAULT_R2_ENDPOINT` / `_BUCKET` / `_ACCESS_KEY_ID` / `_SECRET_ACCESS_KEY` | S3-compatible blob storage (R2 / Supabase) |
+| `FILEVAULT_MAX_UPLOAD_MB` | Per-file upload limit (default 1024) |
+| `FILEVAULT_ALLOWED_ORIGINS` | CORS origins |
+| `FILEVAULT_ALLOWED_IPS` / `FILEVAULT_BLOCKED_IPS` | Firewall allow / block lists |
+| `FILEVAULT_RATE_LIMIT_AUTH_PER_MINUTE` | Login/register rate limit |
+| `FILEVAULT_RATE_LIMIT_SHARE_PER_MINUTE` | Share download rate limit |
 
-```bash
-cp .env.example .env
-```
-
-Windows Command Prompt: `copy .env.example .env`
-
-It documents every setting — secret, allowed origins, upload
-limit, rate limits, database URL.
-
-### Step 5: Open the App
-
-Open `http://127.0.0.1:8000` in your browser — the website is served
-by the backend itself. The React bundle is already built and checked
-in (`frontend/dist/bundle.js`), so there is no build step to run it.
-(To change the frontend, edit `frontend/src/` and rebuild with
-`frontend/build.sh` — that needs Node 18+.)
-
-API docs: `http://127.0.0.1:8000/docs`
-
-### Step 6: Run the Tests
-
-From the repo root:
+### Step 6: Run the tests
 
 ```bash
 scripts/test.sh
 # or: python3 tests/run_tests.py
 ```
 
-Windows Command Prompt (`scripts/test.sh` is bash, so it does not
-run in CMD — use Git Bash for it, or run the tests directly after
-Step 3 installed the dependencies):
-
-```cmd
-python tests\run_tests.py
-```
-
-This starts a test server, migrates sample v1.1.0 data, registers
-users, and tests auth, 2FA, versioning, sharing, client-side
-encryption, live sync and the v2.1.0 hardening checks. All checks must pass (see the Changelog for the v3.0.0 count — 184).
-
-### Upgrading from v1.1.0
-
-If you have v1.1.0 JSON data (`storage/users.json`,
-`storage/metadata/*.json`, `storage/audit/audit.jsonl`), import it
-into the database before starting the new server:
-
-```bash
-cd backend
-python3 scripts/migrate_json_to_db.py
-cd ..
-```
-
-Windows Command Prompt: same three lines, but `python` instead
-of `python3` (`cd backend`, `python scripts\migrate_json_to_db.py`,
-`cd ..`).
-
-It is safe to run more than once — rows that already exist are
-skipped. The old JSON files are left untouched.
+The suite starts a test server and checks auth, 2FA, passkeys,
+upload/download, browser encryption, sharing, versioning, bulk
+actions, live sync and hardening. **v5.0.0: 273/273 checks pass.**
 
 ---
 
@@ -570,438 +371,163 @@ skipped. The old JSON files are left untouched.
 
 ## ⚙️ How It Works
 
-### 1. Register & Log In
+### 1. Register & log in
 
-The site opens on a landing page presenting the whole product
-(features, security, how it works) beside the sign-in card.
+Pick a username and a strong password. No email, no captcha.
+Optionally add TOTP 2FA and a fingerprint / Face ID passkey later
+in Settings → Security.
 
-```
-Register → its own page: username (3–30 chars, unique) + strong
-           password (8+ chars, letter + number + special char)
-           → back to the login page
-Log in   → get a JWT token (valid 24 hours) → dashboard
-2FA on?  → password first (5-minute challenge token), then your
-           authenticator code (or a backup code), on its own screen
-Dashboard → app shell (sidebar / mobile bottom tabs):
-           Home, Files, Upload, Shared, Activity, Settings,
-           About. Default view is Home.
-```
+### 2. Upload a file
 
-### 2. File Upload
+Drag files onto the Upload view (or click to browse), set a file
+password, and upload. Encryption happens in your browser first —
+watch the per-file progress, then find the file in Files and Home.
 
-```
-Pick / drop MANY files at once (any type, no count limit) →
-they queue up (name, size, type, remove button) → enter a file
-password → Encrypt in your browser (WebCrypto, AES-256-GCM — on
-by default) → "Upload all" sends them in one request
-(POST /api/files/upload-many) → each file reports done/failed
-on its own; one bad file never stops the others.
-Same name as an existing file? → it becomes a new version.
-Unticked the box? → the server encrypts the file instead.
-Single-file upload (POST /api/files/upload) still works as before.
-Per-file limit: 1 GB (FILEVAULT_MAX_UPLOAD_MB, default 1024).
-```
+### 3. Download a file
 
-### 3. File Download
+Open the file, type its file password, download. Your browser
+decrypts it locally. Wrong password = clean error, no partial file.
 
-```
-Request file → enter the file password → Verify GCM tag
-→ Decrypt → Download the original file
-Browser-encrypted file? → the blob is returned as-is,
-and your browser decrypts it
-```
+### 4. Share a file
 
-### 4. Share A File
+Open the file → Share tab → set a share password and expiry →
+create the link → copy and send it. Manage or revoke it any time
+in the Shared view.
 
-```
-Create link → file is re-encrypted with the share password
-→ Recipient opens /s/<token>, enters the share password
-→ Downloads the file — no account needed
-```
+### 5. Versions
 
-### 5. Secure Deletion
+Upload a file with the same name to add a new version. The file's
+Versions tab lists every version — download or restore any of them.
 
-```
-Delete → Overwrite every version blob with random bytes
-→ Remove file, versions and share links → Log to audit
-```
+### 6. Delete
+
+Delete from the file's danger zone, or select many files and use
+Delete selected. Deletion is permanent and removes all versions
+and share links for the file.
 
 ---
 
-<a id="usage-guide"></a>
+<a id="usage"></a>
 
-## 📖 Usage Guide
+## 📖 Usage
 
-### Adding Files
+Everything is in one app shell — sidebar on desktop, bottom tab
+bar on mobile:
 
-1. Register / log in (and turn on 2FA if you want it)
-2. Drag & drop files, or browse for many at once — any type, no
-   limit on the number of files
-3. Queued files show name, size and type; remove any you don't want
-4. Enter a **file password** (required, at least 8 characters) —
-   it applies to the whole batch
-5. Tick **"Encrypt in my browser first"** if you want client-side encryption
-6. Add a label, category and notes (optional)
-7. Click **Upload all** — each file reports done/failed
-   on its own
+| View | What you do there |
+|---|---|
+| 🏠 **Home** | See vault stats, storage by category, pinned and recent files; quick actions |
+| 🗂️ **Files** | Search, filter by category, sort six ways, grid/list toggle, select files for bulk actions, export CSV |
+| ⬆️ **Upload** | Drag-and-drop many files, set category/tags/file password |
+| 🔗 **Shared** | Every share link: status, downloads, expiry; copy or revoke |
+| 🕘 **Activity** | Full audit log with filters (uploads, downloads, shares, logins…) |
+| ⚙️ **Settings** | Profile (photo, username, password), Appearance, Security (2FA, passkeys) |
+| ℹ️ **About** | What FileVault is, every feature, and how the security works |
 
-Uploading a file with the same name adds a **new version** — the old
-ones are kept. Each file may be up to 1 GB.
+**File detail drawer** — click any file for one place that does
+everything: download, pin/unpin, make a copy, edit details
+(name, description, category, tags), Versions tab, Share tab,
+and secure delete in the danger zone.
 
-### Two-Factor Auth
+**Selection toolbar** — tick files in Files and one floating
+toolbar offers pin/unpin, set category, make copies, download
+ZIP, delete, and clear selection. No hunting through menus.
 
-Two-factor auth is **optional and off by default** — your account
-works fine without it. To turn it on:
+**Settings → Security**
 
-1. In the app, open **Settings → Security → Two-factor authentication** and click **Turn on 2FA**
-2. Scan the QR code in your authenticator app (or type the secret in)
-3. Enter the 6-digit code to turn 2FA on
-4. **Save the 8 backup codes** — each works once, if you lose your phone
+- 🔑 Change password
+- 📱 Two-factor auth: scan the QR code with an authenticator app,
+  confirm with a 6-digit code; disable any time with your password
+- 👆 Fingerprint / Face ID: register a passkey on this device,
+  then use "Unlock with fingerprint / Face ID" on the login page
 
-To turn it off again, click **Turn off 2FA** and give your account
-password **or** an authenticator code. Turning it off wipes the
-backup codes.
-
-### Fingerprint / Face ID
-
-In **Settings → Fingerprint / Face ID**, click **Register
-fingerprint / Face ID** and follow your device's prompt — your
-fingerprint or Face ID never leaves the device; only a public key
-is stored. On the login page, enter your username and click
-**Unlock with fingerprint / Face ID** instead of typing your
-password. If 2FA is on, the authenticator code is still asked
-afterwards. Your password always keeps working, and you can
-remove a passkey in Settings at any time. On a device or browser
-without biometric support the option simply does not appear.
-
-### Change Password
-
-In **Settings → Profile**: enter your current password and a new one.
-The new password must follow the same rules as registration (8+
-characters, a letter, a number, a special character) — the checklist
-ticks off live as you type.
-
-### Change Username
-
-In **Settings → Profile**: enter a new username and your password,
-then confirm. Your old username becomes free as soon as you change
-it — anyone can register it or change back to it, including you.
-
-### Profile Photo
-
-In **Settings → Profile**: upload a PNG, JPEG, GIF or WebP image
-(max 2 MB). It shows as a small round avatar in the top bar and in
-Settings, and stays after you log out and back in.
-
-### Viewing Files
-
-- **Home** shows stats, pinned files and the newest uploads
-- **Files** shows everything; search by name, label, category
-  or notes, filter by category, sort, grid/list toggle
-- Tap any file for its detail drawer: download, edit, versions,
-  share, pin, copy, delete — all in one place
-- **Download** with your file password
-- **Versions** — see every version, download one, or restore it
-- **Share** — create a password link (in the app it expires in 72 hours by default; the API itself leaves a link open-ended unless you pass `expires_in_hours`)
-- **Delete** — securely removes the file, all versions and its shares
-
-⚠️ **Important:** Forgotten file passwords cannot be recovered.
-
-### Recent Activity
-
-The **Activity** view shows your audit log (uploads, downloads,
-shares, restores, logins), newest first and filterable.
-
-<a id="customization"></a>
-
-## 🎨 Customization
-
-Make FileVault yours in **Settings → Appearance**. The panel has:
-
-- **Theme** — Dark, Light, or System (follows your device)
-- **Accent colour** — 6 presets plus a custom colour picker
-- **App name** — rename the vault (shown in the header + tab)
-- **Welcome message** — your own tagline under the title
-- **Layout density** — Comfortable or Compact
-- **Reset to defaults** — back to the jet black + gold VAULT look
-
-Everything changes the site **live** (the whole site runs on CSS
-variables) and is **saved to your account**
-(`GET` / `PUT /api/settings/appearance`, login required) — so your
-look follows you to any device. A copy is also kept in the browser,
-so your look applies before you log in. The default look is the
-current jet black + gold one, so nothing changes if you touch nothing.
+**Settings → Appearance** — accent colour, background style,
+density and more. Saved to your account, applied everywhere.
+Reset returns to the jet black + gold default.
 
 ---
 
-<a id="api-documentation"></a>
+<a id="api"></a>
 
-## 📚 API Documentation
+## 📚 API
 
-### Base URL
+Base URL: the same origin as the website, e.g.
+`https://filevault-am8t.onrender.com`. Interactive docs at `/docs`.
+All `/api/files/*` and settings endpoints need
+`Authorization: Bearer <JWT>` from login.
 
-```
-http://127.0.0.1:8000
-```
+### Auth
 
-### Auth Endpoints
+| Method | Endpoint | What it does |
+|---|---|---|
+| POST | `/api/auth/register` | Create account |
+| POST | `/api/auth/login` | Log in, get JWT (or 2FA challenge) |
+| POST | `/api/auth/login/2fa` | Finish login with TOTP code |
+| GET | `/api/auth/me` | Current user |
+| GET | `/api/auth/username-available` | Check a username is free |
+| POST | `/api/auth/change-password` | Change account password |
+| POST | `/api/auth/change-username` | Change username |
+| POST | `/api/auth/2fa/setup` | Start TOTP setup (QR + secret) |
+| POST | `/api/auth/2fa/enable` | Confirm and enable 2FA |
+| POST | `/api/auth/2fa/disable` | Disable 2FA |
+| GET | `/api/auth/2fa/status` | Is 2FA on? |
+| POST | `/api/auth/avatar` | Upload profile photo |
+| GET | `/api/auth/avatar` | Get profile photo |
+| GET | `/api/auth/audit` | Your audit log |
 
-```http
-GET /api/auth/username-available?username=alice
-→ {"username": "alice", "available": true, "reason": null}
+### Passkeys (WebAuthn)
 
-POST /api/auth/register
-Content-Type: application/json
-{"username": "alice", "password": "AlicePass123!"}
-→ 201 {"username": "alice", "totp_enabled": false}
-→ 400 if the username is taken or the password is weak
+| Method | Endpoint | What it does |
+|---|---|---|
+| POST | `/api/auth/webauthn/register/options` | Start passkey registration |
+| POST | `/api/auth/webauthn/register/verify` | Finish passkey registration |
+| POST | `/api/auth/webauthn/login/options` | Start passkey unlock |
+| POST | `/api/auth/webauthn/login/verify` | Finish passkey unlock, get JWT |
+| GET | `/api/auth/webauthn/credentials` | List your passkeys |
+| DELETE | `/api/auth/webauthn/credentials/{id}` | Remove a passkey |
 
-POST /api/auth/login
-Content-Type: application/json
-{"username": "alice", "password": "AlicePass123!"}
-→ {"access_token": "<JWT>", "token_type": "bearer"}
-→ or {"requires_2fa": true, "username": "alice",
-      "challenge_token": "<5-minute token>"} when 2FA is on
-POST /api/auth/login/2fa
-Content-Type: application/json
-{"challenge_token": "<from login>", "code": "123456"}
-→ or {"challenge_token": "...", "backup_code": "abcd1234"}
-→ (username still accepted instead of the token, for old clients)
+### Files
 
-GET /api/auth/me
-Authorization: Bearer <JWT>
+| Method | Endpoint | What it does |
+|---|---|---|
+| GET | `/api/files` | List your files (search/sort/filter params) |
+| POST | `/api/files/upload` | Upload one file |
+| POST | `/api/files/upload-many` | Upload many files |
+| GET | `/api/files/{id}` | One file's details |
+| PATCH | `/api/files/{id}` | Rename / edit details / category / tags |
+| DELETE | `/api/files/{id}` | Delete file, all versions and shares |
+| POST | `/api/files/{id}/download` | Download (file password) |
+| POST | `/api/files/{id}/pin` | Pin / unpin one file |
+| POST | `/api/files/pin-many` | Pin / unpin selected |
+| POST | `/api/files/category-many` | Set category for selected |
+| POST | `/api/files/{id}/duplicate` | Make a copy |
+| POST | `/api/files/duplicate-many` | Make copies of selected |
+| POST | `/api/files/download-zip` | Download selected as ZIP |
+| GET | `/api/files/export.csv` | Export file list as CSV |
+| GET | `/api/files/usage` | Storage usage + per-category breakdown |
+| GET | `/api/files/{id}/versions` | List versions |
+| POST | `/api/files/{id}/versions/{v}/download` | Download a version |
+| POST | `/api/files/{id}/versions/{v}/restore` | Restore a version |
 
-POST /api/auth/change-password
-Authorization: Bearer <JWT>
-{"current_password": "AlicePass123!", "new_password": "NewPass456!"}
+### Sharing
 
-POST /api/auth/change-username
-Authorization: Bearer <JWT>
-{"new_username": "robert", "password": "AlicePass123!"}
-→ {"username": "robert", "access_token": "<fresh JWT>"}
-→ The old username becomes free and can be taken again. The new
-  name must be free among live accounts.
+| Method | Endpoint | What it does |
+|---|---|---|
+| POST | `/api/files/{id}/share` | Create share link (password + expiry) |
+| GET | `/api/files/{id}/shares` | Share links for one file |
+| GET | `/api/files/shares` | All your share links (Shared view) |
+| DELETE | `/api/files/{id}/shares/{token}` | Revoke a share link |
+| GET | `/s/{token}` | Public share page (no login) |
+| POST | `/s/{token}/download` | Public download with share password |
 
-GET /api/auth/2fa/status      → {"totp_enabled": false}  (2FA is optional)
-POST /api/auth/2fa/setup      → {secret, provisioning_uri, qr_png_base64}
-POST /api/auth/2fa/enable     {"code": "123456"} → {backup_codes: [...]}
-POST /api/auth/2fa/disable    {"password": "AlicePass123!"} or {"code": "123456"}
-```
+### Settings, sync, health
 
-### Biometric Unlock Endpoints (WebAuthn passkeys, v3.0.0)
-
-```http
-POST /api/auth/webauthn/register/options
-Authorization: Bearer <JWT>
-→ {challenge, rp, user, pubKeyCredParams, authenticatorSelection}
-→ the browser creates the credential with navigator.credentials.create()
-
-POST /api/auth/webauthn/register/verify
-Authorization: Bearer <JWT>
-{id, rawId, response: {attestationObject, clientDataJSON}, type}
-→ {"credential_id": "...", "detail": "Passkey registered."}
-
-GET /api/auth/webauthn/credentials
-Authorization: Bearer <JWT>
-→ [{credential_id, name, algorithm, created_at}]
-
-DELETE /api/auth/webauthn/credentials/{credential_id}
-Authorization: Bearer <JWT>
-→ {"removed": "<credential_id>"}
-
-POST /api/auth/webauthn/login/options
-{"username": "alice"}
-→ {challenge, rpId, allowCredentials: [{type, id}]}
-→ 404 when no passkey is registered for that username
-
-POST /api/auth/webauthn/login/verify
-{id, rawId, response: {authenticatorData, clientDataJSON, signature}, type}
-→ {"access_token": "<JWT>", "token_type": "bearer"}
-→ or {"requires_2fa": true, "challenge_token": "..."} when 2FA is on
-→ password login always keeps working alongside passkeys
-```
-
-### Appearance Endpoints (all need `Authorization: Bearer <JWT>`)
-
-```http
-GET /api/settings/appearance
-→ {"theme": "dark", "accent": "#c9a227", "app_name": "VAULT",
-   "welcome_message": "...", "density": "comfortable"}
-
-PUT /api/settings/appearance
-Content-Type: application/json
-{"theme": "light", "accent": "#22c55e", "app_name": "My Vault",
- "welcome_message": "My files, my rules.", "density": "compact"}
-→ the saved look (invalid values get 400)
-
-POST /api/settings/avatar
-Authorization: Bearer <JWT>
-Content-Type: multipart/form-data
-avatar: <image file> (PNG, JPEG, GIF or WebP, max 2 MB)
-→ {"detail": "Avatar saved.", "content_type": "image/png", "size": 1234}
-
-GET /api/settings/avatar
-Authorization: Bearer <JWT>
-→ the photo bytes (404 when no photo is set)
-```
-
-### File Endpoints (all need `Authorization: Bearer <JWT>`)
-
-```http
-POST /api/files/upload
-Content-Type: multipart/form-data
-file: <file> (required)
-password: string (required, 8+ chars)
-label, category, notes: string (optional)
-client_encrypted: "true" | "false" (optional, default false)
-
-POST /api/files/upload-many
-Content-Type: multipart/form-data
-files: <file> (repeatable — several files in one request)
-password, label, category, notes, client_encrypted: as above
-→ {"uploaded": 2, "failed": 1, "results": [
-    {"filename": "a.txt", "file_id": "...", "status": "ok"},
-    {"filename": "empty.txt", "status": "error",
-     "detail": "Uploaded file is empty."}]}
-Any file type, unlimited count, 1 GB per file.
-
-GET /api/files
-GET /api/files/{file_id}
-GET /api/files/audit
-→ the last 100 audit entries for your account
-
-PATCH /api/files/{file_id}
-Content-Type: application/json
-{"filename": "new-name.txt", "label": "new label",
- "category": "Personal", "notes": "…"}
-→ only the fields sent are changed; returns the updated file.
-Renaming (v4.7.0) changes only the stored filename — an empty
-name is 400 and a name another of your files uses is 409.
-Another user's file (or a missing one) returns 404.
-
-POST /api/files/{file_id}/download
-Content-Type: application/json
-{"password": "your-file-password"}
-
-POST /api/files/download-zip
-Content-Type: application/json
-{"file_ids": ["<id>", "<id>"], "password": "shared-file-password"}
-→ one ZIP of the files that decrypt with that password; files that
-will not decrypt (or are browser-encrypted) are skipped and named
-in the X-Zip-Skipped response header.
-
-POST /api/files/{file_id}/duplicate
-→ a copy of the file (every version) named "name (copy).ext"
-  ("(copy 2)", "(copy 3)"... if taken); the encrypted blobs are
-  copied as-is, so it opens with the same file password. Share
-  links are not copied. Another user's file returns 404.
-
-GET  /api/files/export.csv
-→ CSV inventory of your files (metadata only: filename, label,
-  category, size, versions, dates, notes — no contents, no
-  passwords); formula-like cells are escaped. Login required;
-  you only ever see your own files.
-
-POST /api/files/{file_id}/pin
-Content-Type: application/json
-{"pinned": true}
-→ pins the file (false unpins); pinned files stay at the top
-of All files. Idempotent; another user's file returns 404.
-File metadata now carries a "pinned" flag.
-
-POST /api/files/pin-many
-Content-Type: application/json
-{"file_ids": ["<id>", "<id>"], "pinned": true}
-→ pins (or unpins, with false) every selected file in one
-request; duplicate ids are counted once, an empty selection
-is 400, and if any id is not your file the whole request is
-404 with no partial update. Returns the updated count.
-
-POST /api/files/duplicate-many
-Content-Type: application/json
-{"file_ids": ["<id>", "<id>"]}
-→ copies every selected file (every version) in one request,
-named "name (copy).ext" ("(copy 2)"... if taken); the encrypted
-blobs are copied as-is, so each copy opens with the same file
-password as its original. Share links are not copied. Duplicate
-ids are counted once, an empty selection is 400, and if any id
-is not your file (or a blob is missing) the whole request is
-404 with no partial copies. Returns {"copied": n, "copies": [...]}.
-
-POST /api/files/category-many
-Content-Type: application/json
-{"file_ids": ["<id>", "<id>"], "category": "Study"}
-→ sets that category on every selected file in one request
-(empty category clears it; same 50-char cap as upload).
-Duplicate ids are counted once, an empty selection is 400,
-and if any id is not your file the whole request is 404 with
-no partial update. Returns the category and updated count.
-
-DELETE /api/files/{file_id}
-
-GET  /api/files/{file_id}/versions
-POST /api/files/{file_id}/versions/{version}/download
-POST /api/files/{file_id}/versions/{version}/restore
-
-POST   /api/files/{file_id}/share
-Content-Type: application/json
-{"password": "share-password", "file_password": "your-file-password",
- "expires_in_hours": 72}
-GET    /api/files/shares
-→ every share link you own (v5.0.0, for the Shared view),
-  each with its file's filename, download count and expiry
-GET    /api/files/{file_id}/shares
-→ only that file's share links (truly per-file since v5.0.0)
-DELETE /api/files/{file_id}/shares/{token}
-```
-
-### Public Share Endpoints (no login needed)
-
-```http
-GET  /s/{token}
-POST /s/{token}/download
-Content-Type: application/json
-{"password": "share-password"}
-```
-
-### Real-Time Sync
-
-```http
-WebSocket /ws?token=<JWT>
-→ {"type": "file_changed", "action": "upload|delete|restore|share",
-   "file_id": "...", "filename": "...", "timestamp": "..."}
-```
-
-### Health & Docs
-
-- Health: `GET /api/health`
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- ReDoc: `http://127.0.0.1:8000/redoc`
-
----
-
-
-
-<a id="security"></a>
-
-## 🛡️ Security
-
-- **Security headers** on every response, **rate limiting** on auth
-  and share downloads, **CORS locked to exact origins**, and a
-  **real JWT secret required in production** — see
-  [Hardening (v2.1.0)](#hardening-v210) above.
-- **Optional 2FA** (off by default), **username & password rules**,
-  and an **in-app firewall** (IP blocklist + auto-block + optional
-  allow list) — see
-  [Two-Factor Auth — Optional, Off by Default (v2.2.0)](#two-factor-auth--optional-off-by-default-v220),
-  [Username & Password Rules (v2.2.0)](#username--password-rules-v220)
-  and [Firewall (v2.2.0)](#firewall-v220) above.
-- Full threat model, what is and is not protected, and how to report
-  a vulnerability: see [SECURITY.md](SECURITY.md).
-- **Before going live:** `FILEVAULT_ENV=production`, a long random
-  `FILEVAULT_JWT_SECRET`, your exact domain in
-  `FILEVAULT_ALLOWED_ORIGINS`, HTTPS on, and backups of the data
-  volume.
+| Method | Endpoint | What it does |
+|---|---|---|
+| GET | `/api/settings/appearance` | Your appearance settings |
+| PUT | `/api/settings/appearance` | Save appearance settings |
+| WS | `/ws` | Live sync events for open tabs |
+| GET | `/api/health` | Health + version + storage backend |
 
 ---
 
@@ -1012,95 +538,52 @@ WebSocket /ws?token=<JWT>
 ```
 filevault-secure-vault/
 ├── backend/
-│   ├── app/
-│   │   ├── main.py              # FastAPI app (v4.11.0) + WebSocket /ws
-│   │   ├── __init__.py
-│   │   ├── core/
-│   │   │   ├── __init__.py
-│   │   │   ├── config.py        # Settings, JWT, CORS, limits, R2 vars
-│   │   │   │                      (validates production config)
-│   │   │   ├── headers.py       # Security headers middleware
-│   │   │   ├── ratelimit.py     # In-memory rate limiting
-│   │   │   ├── firewall.py      # In-app IP firewall
-│   │   │   ├── crypto.py        # AES-256-GCM + secure delete
-│   │   │   ├── blobstore.py     # File blobs: local disk or R2
-│   │   │   │                      (S3-compatible, SigV4, stdlib)
-│   │   │   ├── webauthn.py      # Passkey challenges, attestation /
-│   │   │   │                      assertion verification (ES256/RS256)
-│   │   │   ├── database.py      # SQLite (default) or Postgres
-│   │   │   │                      (via FILEVAULT_DATABASE_URL)
-│   │   │   │                      Models: users, files, versions,
-│   │   │   │                      shares, audit log, appearance,
-│   │   │   │                      avatars, webauthn credentials
-│   │   │   ├── security.py      # User accounts, JWT, TOTP 2FA,
-│   │   │   │                      username change (no lock)
-│   │   │   ├── storage.py       # DB-backed metadata, versions,
-│   │   │   │                      shares, audit log
-│   │   │   └── sync.py          # WebSocket connection manager
-│   │   └── routes/
-│   │       ├── __init__.py
-│   │       ├── auth.py          # Register / login / 2FA /
-│   │       │                      change username / change password
-│   │       ├── webauthn.py      # Passkey register / login / list /
-│   │       │                      remove (fingerprint / Face ID)
-│   │       ├── files.py         # Upload (+ upload-many) / list /
-│   │       │                      download / delete + versions + shares
-│   │       ├── settings.py      # Appearance settings (customization) +
-│   │       │                      profile photo (avatar)
-│   │       └── shares.py        # Public share links (/s/<token>)
-│   ├── sql/
-│   │   └── schema.sql           # Real SQL schema: all 8 tables,
-│   │                              mirrors database.py exactly
-│   ├── scripts/
-│   │   └── migrate_json_to_db.py # v1.1.0 JSON → SQLite migration
-│   ├── storage/                 # Created at runtime (git-ignored)
-│   └── requirements.txt
-├── scripts/
-│   ├── start.sh                 # Set up (.venv) and start the server
-│   └── test.sh                  # Set up (.venv) and run the tests
+│   ├── requirements.txt
+│   └── app/
+│       ├── main.py            # FastAPI entry point, serves the site
+│       ├── routes/
+│       │   ├── auth.py        # register, login, 2FA, profile, audit
+│       │   ├── files.py       # upload, download, bulk actions, versions
+│       │   ├── shares.py      # share links + public share page
+│       │   ├── settings.py    # appearance
+│       │   └── webauthn.py    # fingerprint / Face ID passkeys
+│       └── core/
+│           ├── crypto.py      # AES-256-GCM + PBKDF2
+│           ├── storage.py     # file/share/audit storage logic
+│           ├── database.py    # SQLAlchemy models (SQLite/Postgres)
+│           ├── blobstore.py   # local disk or R2/Supabase blobs
+│           ├── security.py    # passwords, JWT
+│           ├── firewall.py    # IP blocking
+│           ├── ratelimit.py   # per-minute limits
+│           ├── headers.py     # security headers
+│           ├── sync.py        # WebSocket live sync
+│           └── webauthn.py    # passkey verification
 ├── frontend/
-│   ├── index.html               # React shell (mounts the bundle)
-│   ├── build.sh                 # Build the React bundle (Node 18+)
-│   ├── package.json             # react, react-dom, esbuild
-│   ├── package-lock.json
-│   ├── src/                     # React app source (JSX)
-│   │   ├── index.jsx            # Entry point (createRoot)
-│   │   ├── App.jsx              # Login / register / 2FA views,
-│   │   │                          appearance, biometric login button
-│   │   ├── Dashboard.jsx        # Top bar, menu, upload / recent /
-│   │   │                          all files panels, live sync
-│   │   ├── files.jsx            # File rows (download / versions /
-│   │   │                          share inline) + upload queue
-│   │   ├── settings.jsx         # Avatar, username/password change,
-│   │   │                          customize, 2FA, passkeys, audit
-│   │   ├── api.js               # fetch wrapper + JWT session
-│   │   ├── crypto.js            # WebCrypto encrypt/decrypt
-│   │   ├── webauthn.js          # navigator.credentials helpers
-│   │   └── util.jsx             # Appearance defaults, shield mark
-│   ├── dist/
-│   │   └── bundle.js            # Built React bundle (checked in,
-│   │                              served by the backend)
-│   └── styles/app.css           # Jet black + gold armor theme,
-│                                  numbered sections, CSS variables
+│   ├── build.sh               # rebuild the bundle (Node 18+)
+│   ├── src/
+│   │   ├── App.jsx            # landing, auth, app shell, navigation
+│   │   ├── Dashboard.jsx      # Home / Files / Upload / Shared /
+│   │   │                      # Activity / About + file drawer
+│   │   ├── settings.jsx       # profile, appearance, security cards
+│   │   ├── files.jsx          # file cards, rows, selection toolbar
+│   │   ├── api.js             # API client
+│   │   ├── crypto.js          # browser AES-256-GCM
+│   │   ├── webauthn.js        # passkey browser calls
+│   │   └── CinemaCanvas.jsx   # 3D vault door (landing)
+│   └── dist/
+│       └── bundle.js          # built bundle, checked in, served as-is
 ├── tests/
-│   └── run_tests.py             # End-to-end API tests (see Changelog)
-├── .env.example               # All settings, with comments
-├── .dockerignore
-├── .gitignore
-├── Caddyfile                  # Reverse proxy + automatic HTTPS
-├── Dockerfile                 # Container image (python:3.12-slim)
-├── docker-compose.yml         # Docker + Caddy self-hosting
-├── fly.toml                   # Fly.io deployment config
-├── render.yaml                # Render Free deployment config
-├── DEPLOYMENT.md              # Deployment guide (not in this README)
-├── SECURITY.md                # Threat model + reporting
-├── LICENSE
+│   └── run_tests.py           # full check suite (273 checks)
+├── scripts/
+│   ├── start.sh               # create venv, install, run
+│   └── test.sh                # run the test suite
+├── .env.example               # every setting, documented
+├── Dockerfile
+├── LICENSE                    # MIT
 └── README.md
 ```
 
 ---
-
-<a id="changelog"></a>
 
 ## 📝 Changelog
 
@@ -1740,24 +1223,32 @@ filevault-secure-vault/
 
 <a id="future-enhancements"></a>
 
-## 🚀 Future Enhancements
-
-- [x] User authentication (JWT) — **done in v1.1.0**
-- [x] Database integration — **done in v2.0.0**
-- [x] File sharing with password links — **done in v2.0.0**
-- [x] Two-factor authentication — **done in v2.0.0**
-- [x] File versioning — **done in v2.0.0**
-- [x] Real-time sync — **done in v2.0.0**
-- [x] Full React frontend (replacing the minimal web frontend) — **done in v3.0.0**
-- [x] Biometric unlock (fingerprint / Face ID) in the browser, with password fallback — **done in v3.0.0**
 
 ---
+
+<a id="future-enhancements"></a>
+
+## 🚀 Future Enhancements
+
+- [x] Real-time sync — **done in v2.0.0**
+- [x] Full React frontend — **done in v3.0.0**
+- [x] Biometric unlock (fingerprint / Face ID) with password fallback — **done in v3.0.0**
+- [x] One combined app shell with unified selection toolbar, Shared and Activity views, landing page and in-app About — **done in v5.0.0**
+- [ ] Custom domain (`vault.is-a.dev`) once the is-a.dev appeal is approved
+- [ ] Shared state for firewall/passkey challenges (multi-instance hosting)
+- [ ] Professional security audit
+
+---
+
+<a id="license"></a>
 
 ## 📄 License
 
-MIT License — see [LICENSE](LICENSE)
+MIT License — see [LICENSE](LICENSE).
 
 ---
+
+<a id="author"></a>
 
 ## 👨‍💻 Author
 
