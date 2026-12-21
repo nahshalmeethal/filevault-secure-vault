@@ -244,7 +244,7 @@ export const FEATURES = [
   ["zap", "Live sync",
     "Uploads, edits and deletes appear instantly in every open tab over WebSocket."],
   ["activity", "Audit log + storage usage",
-    "Every upload, download, share and delete is recorded. See exactly how much space you use."],
+    "Every upload, download, share and delete is recorded — export the log as CSV. See exactly how much space you use."],
   ["settings", "Make it yours",
     "Theme, accent colour, app name, welcome message, density and profile photo — saved to your account."],
   ["shield", "Hardened by default",

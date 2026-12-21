@@ -227,7 +227,7 @@ function LoginView({ appearance, biometricAvailable, registeredName, onLogin, on
 
       <div className="hero">
         <div className="herocopy">
-          <p className="num">FileVault v5.0.0 · Secure file vault</p>
+          <p className="num">FileVault v5.0.1 · Secure file vault</p>
           <h1 id="appTitle" className="herotitle">{appearance.app_name}</h1>
           <p className="tagline">ARMORED · SECURE · YOURS</p>
           <p className="herolede">

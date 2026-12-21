@@ -5,18 +5,18 @@
 > default, fingerprint / Face ID unlock, password-protected share
 > links, file versions and live sync — a website, nothing to install.
 
-**Version: v5.0.0** · MIT License
+**Version: v5.0.1** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-19-61dafb)](https://react.dev)
-[![Version](https://img.shields.io/badge/Version-v5.0.0-brightgreen)](README.md)
-[![Tests](https://img.shields.io/badge/Tests-273%2F273-brightgreen)](tests/run_tests.py)
+[![Version](https://img.shields.io/badge/Version-v5.0.1-brightgreen)](README.md)
+[![Tests](https://img.shields.io/badge/Tests-278%2F278-brightgreen)](tests/run_tests.py)
 
 🌐 **Live site:** [https://filevault-am8t.onrender.com](https://filevault-am8t.onrender.com)
 — the live site currently runs **v4.8.0**. This repository is
-**v5.0.0**; the live site moves to v5.0.0 at the next redeploy.
+**v5.0.1**; the live site moves to v5.0.1 at the next redeploy.
 
 > The custom domain `vault.is-a.dev` is **not live yet** — its claim
 > was denied by is-a.dev and an appeal is pending. Use the Render
@@ -100,7 +100,7 @@ and its honest limits. Nothing about the app is hidden.
 - **Rate limiting** on login, register and share endpoints
 - **Security headers** (CSP, HSTS, frame and sniffing protection)
 - **Audit log** — uploads, downloads, shares, logins and more,
-  recorded per account
+  recorded per account; export it as a CSV from the Activity view
 
 ### 🗂️ Files
 
@@ -504,6 +504,7 @@ All `/api/files/*` and settings endpoints need
 | POST | `/api/files/duplicate-many` | Make copies of selected |
 | POST | `/api/files/download-zip` | Download selected as ZIP |
 | GET | `/api/files/export.csv` | Export file list as CSV |
+| GET | `/api/files/audit.csv` | Export activity log as CSV |
 | GET | `/api/files/usage` | Storage usage + per-category breakdown |
 | GET | `/api/files/{id}/versions` | List versions |
 | POST | `/api/files/{id}/versions/{v}/download` | Download a version |
@@ -586,6 +587,21 @@ filevault-secure-vault/
 ---
 
 ## 📝 Changelog
+
+### v5.0.1 (export activity log as CSV)
+
+- **Export activity (.csv)** — new button in the Activity view
+  downloads your audit log as `vault-activity.csv` (timestamp,
+  action, file id, detail; newest first, up to 1,000 entries —
+  more than the Activity view shows). New owner-scoped
+  `GET /api/files/audit.csv`: another user's activity never
+  appears, spreadsheet-formula cells are escaped like the file
+  list export, unauthenticated requests are rejected, and the
+  export itself is audit-logged as `export_audit_csv`.
+  Implemented in `backend/app/routes/files.py` and
+  `frontend/src/Dashboard.jsx`. Daily check before the change:
+  FileVault 273/273 and Password Security Suite 12/12 clean, no
+  errors found. 278 checks total in `tests/run_tests.py`.
 
 ### v5.0.0 (major redesign — everything combined)
 

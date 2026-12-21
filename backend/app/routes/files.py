@@ -304,6 +304,41 @@ def export_files_csv(current: dict = Depends(get_current_user),
     )
 
 
+@router.get("/audit.csv")
+def export_audit_csv(current: dict = Depends(get_current_user),
+                     db: Session = Depends(get_db)):
+    """Export the activity log as CSV (v5.0.1).
+
+    One row per audit entry owned by the logged-in user (newest
+    first, up to 1,000 entries — more than the Activity view's
+    100): timestamp, action, file id and detail. Owner-scoped, so
+    another user's activity never appears. Cells that could be
+    read as spreadsheet formulas are escaped, same as export.csv.
+    The export itself is written to the audit log as
+    "export_audit_csv" (after the rows are read, so it appears in
+    the next export, not this one).
+    """
+    rows = storage.list_audit(current["username"], db, limit=1000)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["timestamp", "action", "file_id", "detail"])
+    for row in rows:
+        writer.writerow([
+            _csv_safe(row.get("timestamp")),
+            _csv_safe(row.get("action")),
+            _csv_safe(row.get("file_id")),
+            _csv_safe(row.get("detail")),
+        ])
+    storage.audit("export_audit_csv", current["username"], "",
+                  f"{len(rows)} entries", db=db)
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition":
+                 'attachment; filename="vault-activity.csv"'},
+    )
+
+
 @router.get("/shares")
 def list_all_shares(current: dict = Depends(get_current_user),
                     db: Session = Depends(get_db)):

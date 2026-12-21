@@ -1,4 +1,4 @@
-"""VAULT v5.0.0 end-to-end tests — runs the real API over HTTP.
+"""VAULT v5.0.1 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -117,6 +117,10 @@ checks, in order:
       file detail drawer, toasts + in-app dialogs (no browser
       prompt/confirm), GET /api/files/shares for the Shared
       view and a truly per-file share list
+  31. v5.0.1 — export activity log as CSV: GET
+      /api/files/audit.csv (owner-scoped, newest first, up to
+      1,000 entries, formula-safe cells, unauthenticated 401);
+      Export activity (.csv) button in the Activity view
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -690,8 +694,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v5.0.0 (blob_storage: local)",
-              s == 200 and body.get("version") == "5.0.0"
+        check("health v5.0.1 (blob_storage: local)",
+              s == 200 and body.get("version") == "5.0.1"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -889,6 +893,37 @@ def main():
               f"status={s} rows={bob_rows}")
         s, _, _ = raw_req("GET", "/api/files/export.csv")
         check("unauthenticated export.csv rejected", s == 401,
+              f"status={s}")
+
+        # --- Export activity log as CSV (v5.0.1) ---
+        s, aud_headers, aud_raw = raw_req(
+            "GET", "/api/files/audit.csv", token=token)
+        aud_rows = list(csv.reader(io.StringIO(
+            aud_raw.decode("utf-8")))) if s == 200 else []
+        aud_actions = [r[1] for r in aud_rows[1:]] if aud_rows else []
+        check("audit.csv returns header + own activity rows",
+              s == 200
+              and aud_headers.get("content-type", "").startswith(
+                  "text/csv")
+              and "vault-activity.csv" in aud_headers.get(
+                  "content-disposition", "")
+              and aud_rows[:1] == [["timestamp", "action",
+                                     "file_id", "detail"]]
+              and "upload" in aud_actions
+              and "export_csv" in aud_actions,
+              f"status={s} actions={aud_actions[:8]}")
+        check("audit.csv leaks no file content or passwords",
+              b"eagle flies" not in aud_raw
+              and b"FilePass123" not in aud_raw
+              and b"AlicePass123" not in aud_raw,
+              "content/password found in audit.csv")
+        s, _, bob_aud_raw = raw_req("GET", "/api/files/audit.csv",
+                                    token=bob)
+        check("other user's audit.csv has none of alice's activity",
+              s == 200 and b"secret-note" not in bob_aud_raw,
+              f"status={s}")
+        s, _, _ = raw_req("GET", "/api/files/audit.csv")
+        check("unauthenticated audit.csv rejected", s == 401,
               f"status={s}")
         # Restore the label later checks expect.
         s, _ = req("PATCH", f"/api/files/{fid}",
@@ -1272,7 +1307,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v5.0.0" in html,
+              and b"VAULT v5.0.1" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1869,7 +1904,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "5.0.0" in _p.stdout,
+              _p.returncode == 0 and "5.0.1" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -2319,6 +2354,14 @@ def main():
           and "/api/files/duplicate-many" in _dash_text
           and "Make copies" in _bundle_text,
           "make-copies button missing from All files")
+
+    check("Export activity as CSV (v5.0.1)",
+          'id="exportAuditCsvBtn"' in _dash_text
+          and "exportAuditCsv" in _dash_text
+          and "Export activity (.csv)" in _dash_text
+          and "/api/files/audit.csv" in _dash_text
+          and "Export activity (.csv)" in _bundle_text,
+          "export-activity button missing from Activity view")
 
     # --- v5.0.0 — major redesign ---
     _settings_text = open(os.path.join(_root, "frontend", "src",

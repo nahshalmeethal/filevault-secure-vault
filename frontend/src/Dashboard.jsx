@@ -208,6 +208,24 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
     } catch (e) { notify(e.message, "error"); }
   }
 
+  async function exportAuditCsv() {
+    try {
+      const res = await authedFetch("/api/files/audit.csv");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || ("Export failed: " + res.status));
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "vault-activity.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+      notify("Activity log exported (.csv)");
+    } catch (e) { notify(e.message, "error"); }
+  }
+
   async function pinSelected(pinned) {
     if (!selected.length) return;
     try {
@@ -359,7 +377,7 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
           <span id="liveDot" className={live ? "livedot" : "livedot off"} title="Live sync">
             <span className="livedot-dot" />{live ? "live sync on" : "offline"}
           </span>
-          <p className="muted small">VAULT v5.0.0 · AES-256-GCM</p>
+          <p className="muted small">VAULT v5.0.1 · AES-256-GCM</p>
         </div>
       </aside>
 
@@ -688,6 +706,10 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
                 Every upload, download, share, edit and delete on your
                 account — recorded server-side, newest first.
               </p>
+              <button id="exportAuditCsvBtn" type="button"
+                className="ghost small" onClick={exportAuditCsv}>
+                Export activity (.csv)
+              </button>
               <label className="searchwrap">
                 <Icon name="search" size={17} />
                 <input type="search" placeholder="Filter activity, e.g. share"
@@ -731,7 +753,7 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
               <p className="num">About</p>
               <h2>Everything in your vault.</h2>
               <p className="muted lede">
-                FileVault v5.0.0 — a secure file vault. Every file is
+                FileVault v5.0.1 — a secure file vault. Every file is
                 encrypted with AES-256-GCM before it is stored, and only
                 someone with the file password can open it again.
               </p>
