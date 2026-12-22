@@ -14,5 +14,5 @@
   "scripts": {
     "build": "esbuild src/index.jsx --bundle --minify --jsx=automatic --outfile=dist/bundle.js"
   },
-  "version": "5.0.1"
+  "version": "5.0.2"
 }

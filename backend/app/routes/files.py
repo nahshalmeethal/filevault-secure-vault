@@ -543,6 +543,51 @@ async def set_category_many(body: CategoryManyRequest,
             "file_ids": file_ids}
 
 
+class LabelManyRequest(BaseModel):
+    file_ids: list[str]
+    label: str
+
+
+@router.post("/label-many")
+async def set_label_many(body: LabelManyRequest,
+                         current: dict = Depends(get_current_user),
+                         db: Session = Depends(get_db)):
+    """Set one label on several files at once (v5.0.2).
+
+    Tick files in Files, then Set label — every ticked file
+    gets the same label in one request, so a batch can be
+    tagged without editing each file. An empty label clears
+    it. Same 100-char cap as upload/edit (longer text is
+    trimmed). Duplicate ids counted once; every id is checked
+    before anything changes, so another user's file is 404
+    with no partial update. Metadata only — blobs, versions
+    and file passwords are untouched. Audit-logged once as
+    "label_many", pushed over live sync.
+    """
+    file_ids = list(dict.fromkeys(body.file_ids))
+    if not file_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Select at least one file.")
+    for file_id in file_ids:
+        meta = storage.get_metadata(file_id, db)
+        if meta is None or meta.get("owner") != current["username"]:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="File not found.")
+    label = body.label.strip()[:100]
+    for file_id in file_ids:
+        db.get(storage.File, file_id).label = label
+    db.commit()
+    storage.audit("label_many", current["username"], "",
+                  f"{len(file_ids)} files -> {label or '(none)'}",
+                  db=db)
+    await manager.broadcast(current["username"], {
+        "action": "label_many", "file_ids": file_ids,
+        "label": label,
+    })
+    return {"label": label, "updated": len(file_ids),
+            "file_ids": file_ids}
+
+
 class DuplicateManyRequest(BaseModel):
     file_ids: list[str]
 

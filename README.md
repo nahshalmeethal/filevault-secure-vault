@@ -5,18 +5,18 @@
 > default, fingerprint / Face ID unlock, password-protected share
 > links, file versions and live sync — a website, nothing to install.
 
-**Version: v5.0.1** · MIT License
+**Version: v5.0.2** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-19-61dafb)](https://react.dev)
-[![Version](https://img.shields.io/badge/Version-v5.0.1-brightgreen)](README.md)
-[![Tests](https://img.shields.io/badge/Tests-278%2F278-brightgreen)](tests/run_tests.py)
+[![Version](https://img.shields.io/badge/Version-v5.0.2-brightgreen)](README.md)
+[![Tests](https://img.shields.io/badge/Tests-284%2F284-brightgreen)](tests/run_tests.py)
 
 🌐 **Live site:** [https://filevault-am8t.onrender.com](https://filevault-am8t.onrender.com)
 — the live site currently runs **v4.8.0**. This repository is
-**v5.0.1**; the live site moves to v5.0.1 at the next redeploy.
+**v5.0.2**; the live site moves to v5.0.2 at the next redeploy.
 
 > The custom domain `vault.is-a.dev` is **not live yet** — its claim
 > was denied by is-a.dev and an appeal is pending. Use the Render
@@ -124,6 +124,7 @@ Select files with the checkboxes and one toolbar appears:
 
 - 📌 Pin selected / unpin selected
 - 🏷️ Set category for selected
+- 🏷️ Set label for selected
 - 📄 Make copies of selected
 - 🗜️ Download selected as one ZIP
 - 🗑️ Delete selected (with a clear confirm dialog)
@@ -500,6 +501,7 @@ All `/api/files/*` and settings endpoints need
 | POST | `/api/files/{id}/pin` | Pin / unpin one file |
 | POST | `/api/files/pin-many` | Pin / unpin selected |
 | POST | `/api/files/category-many` | Set category for selected |
+| POST | `/api/files/label-many` | Set label for selected |
 | POST | `/api/files/{id}/duplicate` | Make a copy |
 | POST | `/api/files/duplicate-many` | Make copies of selected |
 | POST | `/api/files/download-zip` | Download selected as ZIP |
@@ -587,6 +589,22 @@ filevault-secure-vault/
 ---
 
 ## 📝 Changelog
+
+### v5.0.2 (set label for selected)
+
+- **Set label** — new button in the selection toolbar puts one
+  label on every ticked file at once (empty clears it), so a
+  batch can be tagged without editing each file. New
+  `POST /api/files/label-many`: same 100-char cap as upload/edit,
+  duplicate ids counted once, empty selection is 400, another
+  user's file is 404 with no partial update, unauthenticated
+  requests are rejected, and the change is audit-logged once as
+  `label_many` and pushed over live sync. Metadata only — blobs,
+  versions and file passwords are untouched. Implemented in
+  `backend/app/routes/files.py` and `frontend/src/Dashboard.jsx`.
+  Daily check before the change: FileVault 278/278 and Password
+  Security Suite 12/12 clean, no errors found. 284 checks total
+  in `tests/run_tests.py`.
 
 ### v5.0.1 (export activity log as CSV)
 

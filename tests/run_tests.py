@@ -1,4 +1,4 @@
-"""VAULT v5.0.1 end-to-end tests — runs the real API over HTTP.
+"""VAULT v5.0.2 end-to-end tests — runs the real API over HTTP.
 
 Starts uvicorn on 127.0.0.1:8001 with a throwaway storage dir, then
 checks, in order:
@@ -121,6 +121,11 @@ checks, in order:
       /api/files/audit.csv (owner-scoped, newest first, up to
       1,000 entries, formula-safe cells, unauthenticated 401);
       Export activity (.csv) button in the Activity view
+  32. v5.0.2 — set label for selected: POST
+      /api/files/label-many puts one label on every ticked file
+      (empty clears, duplicates counted once, empty selection
+      400, another user's file 404 with no partial update,
+      unauthenticated 401); Set label button in the toolbar
 
 Run:  python3 tests/run_tests.py
 Exit code 0 = all checks passed.
@@ -694,8 +699,8 @@ def main():
             except Exception:
                 time.sleep(0.5)
         s, body = req("GET", "/api/health")
-        check("health v5.0.1 (blob_storage: local)",
-              s == 200 and body.get("version") == "5.0.1"
+        check("health v5.0.2 (blob_storage: local)",
+              s == 200 and body.get("version") == "5.0.2"
               and body.get("blob_storage") == "local",
               str(body))
 
@@ -925,6 +930,37 @@ def main():
         s, _, _ = raw_req("GET", "/api/files/audit.csv")
         check("unauthenticated audit.csv rejected", s == 401,
               f"status={s}")
+        # --- Set label for selected (v5.0.2) ---
+        s, lab = req("POST", "/api/files/label-many",
+                     {"file_ids": [fid, fid], "label": "bulk-tag"},
+                     token=token)
+        s2, lab_meta = req("GET", f"/api/files/{fid}", token=token)
+        check("label-many sets label, duplicates counted once",
+              s == 200 and lab.get("label") == "bulk-tag"
+              and lab.get("updated") == 1
+              and s2 == 200 and lab_meta.get("label") == "bulk-tag",
+              f"status={s} {lab}")
+        s, _ = req("POST", "/api/files/label-many",
+                   {"file_ids": [], "label": "x"}, token=token)
+        check("label-many empty selection is 400", s == 400,
+              f"status={s}")
+        s, _ = req("POST", "/api/files/label-many",
+                   {"file_ids": [fid], "label": "hacked"}, token=bob)
+        s2, lab_meta = req("GET", f"/api/files/{fid}", token=token)
+        check("other user label-many is 404, no partial update",
+              s == 404 and lab_meta.get("label") == "bulk-tag",
+              f"status={s} label={lab_meta.get('label')}")
+        s, _ = req("POST", "/api/files/label-many",
+                   {"file_ids": [fid], "label": "x"})
+        check("unauthenticated label-many rejected", s == 401,
+              f"status={s}")
+        s, lab = req("POST", "/api/files/label-many",
+                     {"file_ids": [fid], "label": "  "}, token=token)
+        s2, lab_meta = req("GET", f"/api/files/{fid}", token=token)
+        check("label-many empty label clears it",
+              s == 200 and lab.get("label") == ""
+              and lab_meta.get("label") == "",
+              f"status={s} {lab}")
         # Restore the label later checks expect.
         s, _ = req("PATCH", f"/api/files/{fid}",
                    {"label": "test"}, token=token)
@@ -1307,7 +1343,7 @@ def main():
         check("frontend shell served (React root + bundle script)",
               s == 200 and b'<div id="root">' in html
               and b'/dist/bundle.js' in html
-              and b"VAULT v5.0.1" in html,
+              and b"VAULT v5.0.2" in html,
               f"status={s}")
         s, bundle = req("GET", "/dist/bundle.js")
         check("React bundle served and is a real bundle (>50 KB)",
@@ -1904,7 +1940,7 @@ def main():
             cwd=_backend, env=_prod_env,
             capture_output=True, text=True, timeout=30)
         check("production with a long JWT secret starts",
-              _p.returncode == 0 and "5.0.1" in _p.stdout,
+              _p.returncode == 0 and "5.0.2" in _p.stdout,
               f"rc={_p.returncode} out={_p.stdout.strip()}")
 
         # Postgres engine path: DATABASE_URL=postgres:// resolves to
@@ -2362,6 +2398,14 @@ def main():
           and "/api/files/audit.csv" in _dash_text
           and "Export activity (.csv)" in _bundle_text,
           "export-activity button missing from Activity view")
+
+    check("Set label for selected (v5.0.2)",
+          'id="setLabelSelectedBtn"' in _dash_text
+          and "setLabelSelected" in _dash_text
+          and "Set label" in _dash_text
+          and "/api/files/label-many" in _dash_text
+          and "Set label" in _bundle_text,
+          "set-label button missing from selection toolbar")
 
     # --- v5.0.0 — major redesign ---
     _settings_text = open(os.path.join(_root, "frontend", "src",

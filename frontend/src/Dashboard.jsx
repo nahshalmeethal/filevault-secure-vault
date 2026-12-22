@@ -259,6 +259,26 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
     } catch (e) { notify(e.message, "error"); }
   }
 
+  async function setLabelSelected() {
+    if (!selected.length) return;
+    const value = await promptAction({
+      title: "Set label",
+      body: "Put the same label on all " + selected.length + " selected files. Leave empty to clear it.",
+      input: { label: "Label", placeholder: "e.g. Semester 5", allowEmpty: true },
+      confirmLabel: "Set label",
+    });
+    if (value === null) return;
+    try {
+      await api("/api/files/label-many", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file_ids: selected, label: value }),
+      });
+      notify(value ? "Label set to \u201c" + value + "\u201d" : "Label cleared");
+      refreshList();
+    } catch (e) { notify(e.message, "error"); }
+  }
+
   async function duplicateSelected() {
     if (!selected.length) return;
     const ok = await confirmAction({
@@ -377,7 +397,7 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
           <span id="liveDot" className={live ? "livedot" : "livedot off"} title="Live sync">
             <span className="livedot-dot" />{live ? "live sync on" : "offline"}
           </span>
-          <p className="muted small">VAULT v5.0.1 · AES-256-GCM</p>
+          <p className="muted small">VAULT v5.0.2 · AES-256-GCM</p>
         </div>
       </aside>
 
@@ -753,7 +773,7 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
               <p className="num">About</p>
               <h2>Everything in your vault.</h2>
               <p className="muted lede">
-                FileVault v5.0.1 — a secure file vault. Every file is
+                FileVault v5.0.2 — a secure file vault. Every file is
                 encrypted with AES-256-GCM before it is stored, and only
                 someone with the file password can open it again.
               </p>
@@ -810,6 +830,10 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
           <button id="setCategorySelectedBtn" type="button" className="ghost small"
             onClick={setCategorySelected}>
             <Icon name="tag" size={15} /> Set category
+          </button>
+          <button id="setLabelSelectedBtn" type="button" className="ghost small"
+            onClick={setLabelSelected}>
+            <Icon name="tag" size={15} /> Set label
           </button>
           <button id="duplicateSelectedBtn" type="button" className="ghost small"
             onClick={duplicateSelected}>
