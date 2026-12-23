@@ -157,6 +157,64 @@ def usage(owner: str, db: Session | None = None) -> dict:
             db.close()
 
 
+def insights(owner: str, db: Session | None = None) -> dict:
+    """Vault insights for one owner (v5.0.3).
+
+    Plain-English organisation facts for the Home view, computed
+    from metadata only (never file contents or passwords):
+    largest file, files still missing a category/label/notes,
+    pinned and browser-encrypted counts, how much space old
+    versions use, and active share links. Owner-scoped: another
+    user's files and shares never appear.
+    """
+    close = False
+    if db is None:
+        db = db_session()
+        close = True
+    try:
+        files = db.query(File).filter(File.owner == owner).all()
+        file_ids = [f.file_id for f in files]
+        versions = (
+            db.query(FileVersion)
+            .filter(FileVersion.file_id.in_(file_ids)).all()
+            if file_ids else []
+        )
+        current_bytes = sum(f.size or 0 for f in files)
+        version_bytes = sum(v.size or 0 for v in versions)
+        versions_per_file: dict[str, int] = {}
+        for v in versions:
+            versions_per_file[v.file_id] = (
+                versions_per_file.get(v.file_id, 0) + 1)
+        largest = max(files, key=lambda f: f.size or 0, default=None)
+        return {
+            "file_count": len(files),
+            "largest_file": (
+                {"file_id": largest.file_id,
+                 "filename": largest.filename,
+                 "size": largest.size or 0}
+                if largest is not None else None),
+            "uncategorised_count": sum(
+                1 for f in files if not (f.category or "").strip()),
+            "unlabelled_count": sum(
+                1 for f in files if not (f.label or "").strip()),
+            "without_notes_count": sum(
+                1 for f in files if not (f.notes or "").strip()),
+            "pinned_count": db.query(FilePin).filter(
+                FilePin.owner == owner).count(),
+            "browser_encrypted_count": sum(
+                1 for f in files if f.client_encrypted),
+            "files_with_old_versions": sum(
+                1 for n in versions_per_file.values() if n > 1),
+            "old_version_bytes": max(0, version_bytes - current_bytes),
+            "active_share_count": db.query(ShareLink).filter(
+                ShareLink.owner == owner,
+                ShareLink.is_active.is_(True)).count(),
+        }
+    finally:
+        if close:
+            db.close()
+
+
 def find_by_filename(owner: str, filename: str,
                      db: Session) -> File | None:
     return (

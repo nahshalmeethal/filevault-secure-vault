@@ -350,6 +350,19 @@ def list_all_shares(current: dict = Depends(get_current_user),
     return storage.list_shares(current["username"], db)
 
 
+@router.get("/insights")
+def vault_insights(current: dict = Depends(get_current_user),
+                   db: Session = Depends(get_db)):
+    """Vault insights for the logged-in user (v5.0.3).
+
+    Largest file, files missing a category/label/notes, pinned
+    and browser-encrypted counts, old-version storage and active
+    share links — metadata only, owner-scoped. Declared before
+    /{file_id} so "insights" is never read as a file id.
+    """
+    return storage.insights(current["username"], db)
+
+
 @router.get("/{file_id}")
 def get_file(file_id: str, current: dict = Depends(get_current_user),
              db: Session = Depends(get_db)):

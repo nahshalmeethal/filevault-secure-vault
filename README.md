@@ -5,18 +5,18 @@
 > default, fingerprint / Face ID unlock, password-protected share
 > links, file versions and live sync — a website, nothing to install.
 
-**Version: v5.0.2** · MIT License
+**Version: v5.0.3** · MIT License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-green)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-19-61dafb)](https://react.dev)
-[![Version](https://img.shields.io/badge/Version-v5.0.2-brightgreen)](README.md)
-[![Tests](https://img.shields.io/badge/Tests-284%2F284-brightgreen)](tests/run_tests.py)
+[![Version](https://img.shields.io/badge/Version-v5.0.3-brightgreen)](README.md)
+[![Tests](https://img.shields.io/badge/Tests-289%2F289-brightgreen)](tests/run_tests.py)
 
 🌐 **Live site:** [https://filevault-am8t.onrender.com](https://filevault-am8t.onrender.com)
 — the live site currently runs **v4.8.0**. This repository is
-**v5.0.2**; the live site moves to v5.0.2 at the next redeploy.
+**v5.0.3**; the live site moves to v5.0.3 at the next redeploy.
 
 > The custom domain `vault.is-a.dev` is **not live yet** — its claim
 > was denied by is-a.dev and an appeal is pending. Use the Render
@@ -117,6 +117,9 @@ and its honest limits. Nothing about the app is hidden.
   download or restore any old version
 - **Storage usage** — file count, current size, all-versions size
   and a per-category breakdown
+- **Vault insights** on Home — your largest file, how many files
+  still have no category or label, browser-encrypted count,
+  old-version storage and active share links
 
 ### ✅ Selection toolbar (one place for bulk actions)
 
@@ -508,6 +511,7 @@ All `/api/files/*` and settings endpoints need
 | GET | `/api/files/export.csv` | Export file list as CSV |
 | GET | `/api/files/audit.csv` | Export activity log as CSV |
 | GET | `/api/files/usage` | Storage usage + per-category breakdown |
+| GET | `/api/files/insights` | Vault insights (largest file, unorganised counts, old-version storage, active shares) |
 | GET | `/api/files/{id}/versions` | List versions |
 | POST | `/api/files/{id}/versions/{v}/download` | Download a version |
 | POST | `/api/files/{id}/versions/{v}/restore` | Restore a version |
@@ -589,6 +593,21 @@ filevault-secure-vault/
 ---
 
 ## 📝 Changelog
+
+### v5.0.3 (vault insights)
+
+- **Vault insights** — new section on Home shows your largest
+  file, how many files still have no category or label, how
+  many were encrypted in your browser, how much space old
+  versions use, and how many share links are active. New
+  owner-scoped `GET /api/files/insights`: metadata only (no
+  file contents or passwords), another user's files never
+  appear, unauthenticated requests are rejected. Implemented
+  in `backend/app/core/storage.py`,
+  `backend/app/routes/files.py` and
+  `frontend/src/Dashboard.jsx`. Daily check before the change:
+  FileVault 284/284 and Password Security Suite 12/12 clean,
+  no errors found. 289 checks total in `tests/run_tests.py`.
 
 ### v5.0.2 (set label for selected)
 

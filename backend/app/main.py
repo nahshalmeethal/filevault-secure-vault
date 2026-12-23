@@ -1,4 +1,4 @@
-"""VAULT API — FastAPI entry point (v5.0.2).
+"""VAULT API — FastAPI entry point (v5.0.3).
 
 v5.0.0 — major redesign: one cohesive app shell (Home / Files /
   Upload / Shared / Activity / Settings / About), unified
@@ -140,7 +140,7 @@ from app.routes import auth, files, settings, shares, webauthn
 # the server starts accepting requests.
 validate_production_config()
 
-VERSION = "5.0.2"
+VERSION = "5.0.3"
 
 app = FastAPI(
     title="VAULT API",

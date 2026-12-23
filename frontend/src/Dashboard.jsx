@@ -30,6 +30,7 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
   const [avatarUrl, setAvatarUrl] = useState("");
   const [files, setFiles] = useState([]);
   const [usage, setUsage] = useState(null);
+  const [insights, setInsights] = useState(null);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
   const [search, setSearch] = useState("");
@@ -76,6 +77,9 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
     try {
       setUsage(await api("/api/files/usage"));
     } catch { /* usage is a nicety — the list still works */ }
+    try {
+      setInsights(await api("/api/files/insights"));
+    } catch { /* insights are a nicety — the list still works */ }
     setLoading(false);
   }, []);
 
@@ -397,7 +401,7 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
           <span id="liveDot" className={live ? "livedot" : "livedot off"} title="Live sync">
             <span className="livedot-dot" />{live ? "live sync on" : "offline"}
           </span>
-          <p className="muted small">VAULT v5.0.2 · AES-256-GCM</p>
+          <p className="muted small">VAULT v5.0.3 · AES-256-GCM</p>
         </div>
       </aside>
 
@@ -496,6 +500,26 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
                       <span className="catmeta">{info.files} · {fmtSize(info.bytes)}</span>
                     </div>
                   ))}
+                </section>
+              )}
+
+              {insights && insights.file_count > 0 && (
+                <section id="vaultInsights" className="homesection"
+                  aria-label="Vault insights">
+                  <h3>Vault insights</h3>
+                  <ul className="insightlist">
+                    {insights.largest_file && (
+                      <li>Largest file: <strong>{insights.largest_file.filename}</strong>
+                        {" "}({fmtSize(insights.largest_file.size)})</li>
+                    )}
+                    <li>{insights.uncategorised_count} file(s) have no category
+                      {" "}and {insights.unlabelled_count} have no label</li>
+                    <li>{insights.browser_encrypted_count} of {insights.file_count}
+                      {" "}file(s) were encrypted in your browser</li>
+                    <li>{insights.files_with_old_versions} file(s) keep old
+                      {" "}versions using {fmtSize(insights.old_version_bytes)}</li>
+                    <li>{insights.active_share_count} active share link(s)</li>
+                  </ul>
                 </section>
               )}
 
@@ -773,7 +797,7 @@ export function Dashboard({ username, appearance, applyAppearance, onLogout }) {
               <p className="num">About</p>
               <h2>Everything in your vault.</h2>
               <p className="muted lede">
-                FileVault v5.0.2 — a secure file vault. Every file is
+                FileVault v5.0.3 — a secure file vault. Every file is
                 encrypted with AES-256-GCM before it is stored, and only
                 someone with the file password can open it again.
               </p>
